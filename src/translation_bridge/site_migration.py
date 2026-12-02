@@ -29,6 +29,7 @@ class SitePage:
     stylesheet: str = ""
     media_queries: list[str] = field(default_factory=list)
     placement: dict | None = None
+    source_aliases: tuple[str, ...] = ()
 
 
 @dataclass
@@ -106,7 +107,7 @@ def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dic
     references = {}
     for page in site.pages:
         output = _page_filename(page)
-        for ref in (page.route, page.source_url):
+        for ref in (page.route, page.source_url, *page.source_aliases):
             if ref and (page.kind not in {"header", "footer"} or page.placement is not None):
                 references[ref.rstrip("/") or "/"] = output
 

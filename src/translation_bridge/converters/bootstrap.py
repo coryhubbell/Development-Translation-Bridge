@@ -600,7 +600,8 @@ class BootstrapConverter:
 
         style_attr = f' style="{"; ".join(style_parts)}"'
 
-        return f'{indent}<a href="{escape(url)}" class="btn{hover_class}"{style_attr}>{escape(text)}</a>'
+        target = ' target="_blank" rel="noopener"' if isinstance(link, dict) and link.get("is_external") else ""
+        return f'{indent}<a href="{escape(url)}" class="btn{hover_class}"{target}{style_attr}>{escape(text)}</a>'
 
     def _convert_image(self, element: Dict[str, Any], depth: int = 0) -> str:
         """Convert image widget."""

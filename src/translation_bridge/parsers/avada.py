@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Union
 
+from translation_bridge.parsers.avada_portable import parse_portable_node
 from translation_bridge.parsers.shortcodes import parse_shortcodes
 from translation_bridge.parsers.universal import (
     UniversalDocument,
@@ -75,6 +76,10 @@ _IMG_SRC_RE = re.compile(r'<img[^>]*src="([^"]*)"')
 class AvadaParser:
     """Parse Avada Fusion Builder shortcodes into a UniversalDocument."""
 
+    def __init__(self, *, portable=False, attachments=None):
+        self.portable = portable
+        self.attachments = attachments or {}
+
     def parse_file(self, file_path: str) -> UniversalDocument:
         with open(file_path, "r", encoding="utf-8") as handle:
             return self.parse(handle.read())
@@ -85,8 +90,14 @@ class AvadaParser:
         if not isinstance(content, str) or not content.strip():
             return UniversalDocument()
 
-        nodes = parse_shortcodes(content, ("fusion_",))
-        roots = [el for node in nodes if (el := self._parse_node(node, False))]
+        nodes = parse_shortcodes(content, ("fusion_",), preserve_markup=self.portable)
+        return self.parse_nodes(nodes)
+
+    def parse_nodes(self, nodes) -> UniversalDocument:
+        if self.portable:
+            roots = [el for node in nodes if (el := parse_portable_node(node, False, self.attachments))]
+        else:
+            roots = [el for node in nodes if (el := self._parse_node(node, False))]
         return UniversalDocument(elements=roots, meta={"source_framework": "avada"})
 
     def _parse_node(self, node: Dict[str, Any], is_inner: bool) -> Optional[UniversalElement]:

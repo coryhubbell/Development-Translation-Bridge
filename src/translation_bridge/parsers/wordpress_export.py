@@ -8,13 +8,17 @@ ENCODED_CONTENT = "{http://purl.org/rss/1.0/modules/content/}encoded"
 
 
 def read_wxr(path, member):
+    return read_wxr_channel(path, member).findall("item")
+
+
+def read_wxr_channel(path, member):
     xml = path.read_bytes()
     if re.search(rb"<!\s*(?:DOCTYPE|ENTITY)\b", xml.replace(b"\0", b""), flags=re.I):
         raise ValueError("WordPress exports must not contain XML entity declarations")
     root = ElementTree.fromstring(xml)
     if root.tag != "rss" or root.find("channel/{*}wxr_version") is None:
         raise ValueError(f"Expected a WordPress WXR export in {member}")
-    return root.findall("channel/item")
+    return root.find("channel")
 
 
 def post_meta(item):

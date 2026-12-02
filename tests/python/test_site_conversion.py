@@ -1880,3 +1880,79 @@ def test_oxygen_native_html_code_is_reviewable_without_running_it():
     document = Oxygen6Parser().parse({"element": node})
     markup = document.elements[0].settings["html"]
     assert markup == "<pre>&lt;script&gt;/* source-only */&lt;/script&gt;</pre>"
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_avada_native_wxr_preserves_nested_content_and_routes(tmp_path, target):
+    from base64 import b64encode
+    from xml.sax.saxutils import escape
+
+    code = b64encode(b'[contact-form-7 id="42"]').decode()
+    content = (
+        '[fusion_builder_container id="intro"][fusion_builder_column type="1_2"]'
+        '[fusion_title size="1"]Avada landing page[/fusion_title]'
+        '[fusion_text]<p style="color: #fff">Keep <strong>rich</strong> text.'
+        ' <a href="/demo/guide/?channel=avada#faq">Guide</a></p>[/fusion_text]'
+        '[fusion_accordion][fusion_toggle title="FAQ"]<p>Readable answer.</p>'
+        '[/fusion_toggle][/fusion_accordion]'
+        '[fusion_checklist][fusion_li_item]<em>First item</em>[/fusion_li_item][/fusion_checklist]'
+        '[/fusion_builder_column][fusion_builder_column type="1_2"]'
+        '[fusion_images][fusion_image image_id="42" link="/demo/guide/" caption="Gallery caption" /][/fusion_images]'
+        f'[fusion_code]{code}[/fusion_code]'
+        '[/fusion_builder_column][/fusion_builder_container]'
+        '<p>Keep the copy after the Builder layout.</p>'
+    )
+    xml = tmp_path / "native-export.xml"
+
+    def item(source_id, post_type, slug, shortcode, extra=""):
+        return (
+            f"<item><title>{slug.title()}</title><link>https://source.example/demo/{slug}/</link>"
+            f"<wp:post_type>{post_type}</wp:post_type><wp:post_id>{source_id}</wp:post_id>"
+            f"<wp:post_name>{slug}</wp:post_name><content:encoded>{escape(shortcode)}</content:encoded>"
+            f"{extra}</item>"
+        )
+
+    xml.write_text(
+        '<rss xmlns:wp="http://wordpress.org/export/1.2/" '
+        'xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>'
+        '<wp:wxr_version>1.2</wp:wxr_version><wp:base_blog_url>https://source.example/demo</wp:base_blog_url>'
+        + item(10, "page", "", content)
+        + item(11, "page", "guide", '[fusion_title size="2" id="faq"]Guide to the site[/fusion_title]')
+        + item(12, "fusion_tb_section", "site-header", '[fusion_text]Navigation[/fusion_text]',
+               '<category domain="fusion_tb_category" nicename="header">Header</category>')
+        + item(42, "attachment", "avada-photo", "",
+               '<wp:attachment_url>https://source.example/media/avada.png</wp:attachment_url>'
+               '<wp:postmeta><wp:meta_key>_wp_attachment_image_alt</wp:meta_key>'
+               '<wp:meta_value>Avada test image</wp:meta_value></wp:postmeta>')
+        + "</channel></rss>",
+        encoding="utf-8",
+    )
+
+    output = tmp_path / "result"
+    result = run_site("avada", target, xml, output)
+    assert result.returncode == 0, result.stdout + result.stderr
+    manifest = json.loads((output / "site-manifest.json").read_text(encoding="utf-8"))
+    assert [item["output"] for item in manifest["pages"]] == [
+        "index.html", "guide.html", "templates/header/site-header.html",
+    ]
+    assert manifest["pages"][2]["placement"] == {"type": "header"}
+    markup = (output / "index.html").read_text(encoding="utf-8")
+    assert "Avada landing page</h1>" in markup
+    assert "Keep <strong>rich</strong> text." in markup
+    assert "color: #fff" not in markup
+    assert "<summary>FAQ</summary><div><p>Readable answer.</p></div>" in markup
+    assert "<ul><li><em>First item</em></li></ul>" in markup
+    assert 'alt="Avada test image"' in markup
+    assert "<figcaption>Gallery caption</figcaption>" in markup
+    assert "&#91;contact-form-7" in markup and "[contact-form-7 " not in markup
+    assert 'id="intro"' in markup
+    assert "Keep the copy after the Builder layout." in markup
+
+    link = "guide.html" if target == "bootstrap" else "/demo/guide/"
+    assert f'href="{link}?channel=avada#faq"' in markup
+    assert 'id="faq"' in (output / "guide.html").read_text(encoding="utf-8")
+    report = json.loads((output / "preflight.json").read_text(encoding="utf-8"))
+    assert not any(page["shortfalls"] for page in report["pages"])
+    assert {entry["type"] for entry in report["pages"][0]["rebuild"]} >= {
+        "fusion_accordion", "fusion_images", "contact-form-7",
+    }

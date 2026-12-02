@@ -1,5 +1,6 @@
 """Checks for carrying static builder markup and URLs into generated documents."""
 
+from html import escape
 from html.parser import HTMLParser
 import re
 from urllib.parse import urlsplit
@@ -38,3 +39,42 @@ class _MarkupCheck(HTMLParser):
 
 def has_active_markup(markup: str) -> bool:
     return _MarkupCheck(markup).active
+
+
+class _WithoutStyles(HTMLParser):
+    """Keep rich text structure and attributes while removing inline presentation."""
+
+    def __init__(self, markup):
+        super().__init__(convert_charrefs=False)
+        self.pieces = []
+        self.feed(markup)
+        self.close()
+
+    def _tag(self, tag, attrs, end):
+        attrs = "".join(
+            f' {name}="{escape(value, quote=True)}"' if value is not None else f" {name}"
+            for name, value in attrs if name != "style"
+        )
+        self.pieces.append(f"<{tag}{attrs}{end}>")
+
+    def handle_starttag(self, tag, attrs):
+        self._tag(tag, attrs, "")
+
+    def handle_startendtag(self, tag, attrs):
+        self._tag(tag, attrs, "/")
+
+    def handle_endtag(self, tag):
+        self.pieces.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        self.pieces.append(data)
+
+    def handle_entityref(self, name):
+        self.pieces.append(f"&{name};")
+
+    def handle_charref(self, name):
+        self.pieces.append(f"&#{name};")
+
+
+def omit_inline_styles(markup: str) -> str:
+    return "".join(_WithoutStyles(markup).pieces)

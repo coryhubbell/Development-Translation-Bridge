@@ -26,7 +26,7 @@ def parse_attrs(raw: str) -> Dict[str, str]:
     return {m.group(1): m.group("val") for m in _ATTR_RE.finditer(raw)}
 
 
-def parse_shortcodes(content: str, tag_prefixes: tuple) -> List[Dict[str, Any]]:
+def parse_shortcodes(content: str, tag_prefixes: tuple, *, preserve_markup=False) -> List[Dict[str, Any]]:
     """Tokenize shortcode markup into a nested tree.
 
     Only tags starting with one of ``tag_prefixes`` participate; everything
@@ -36,14 +36,23 @@ def parse_shortcodes(content: str, tag_prefixes: tuple) -> List[Dict[str, Any]]:
     stack: List[Dict[str, Any]] = [root]
     cursor = 0
 
+    def add_content(text: str):
+        if not text.strip():
+            return
+        current = stack[-1]
+        if preserve_markup and (current is root or current["children"]):
+            current["children"].append({
+                "tag": "__markup__", "attrs": {}, "children": [], "content": text,
+            })
+        else:
+            current["content"] += text
+
     for match in _TOKEN_RE.finditer(content):
         tag = match.group("tag")
         if not tag.startswith(tag_prefixes):
             continue
 
-        text = content[cursor : match.start()]
-        if text.strip():
-            stack[-1]["content"] += text
+        add_content(content[cursor : match.start()])
         cursor = match.end()
 
         if match.group("closer"):
@@ -65,9 +74,7 @@ def parse_shortcodes(content: str, tag_prefixes: tuple) -> List[Dict[str, Any]]:
         if not match.group("void") and f"[/{tag}]" in content[match.end():]:
             stack.append(node)
 
-    trailing = content[cursor:]
-    if trailing.strip():
-        stack[-1]["content"] += trailing
+    add_content(content[cursor:])
 
     def clean(node: Dict[str, Any]) -> None:
         node["content"] = node["content"].strip()

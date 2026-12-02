@@ -528,6 +528,11 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
 
         return _transform_native_site(load_oxygen6_site, input_path, output_dir, args)
 
+    if source == "avada" and target in ("gutenberg", "bootstrap"):
+        from .parsers.avada_site import load_avada_site
+
+        return _transform_native_site(load_avada_site, input_path, output_dir, args)
+
     is_zip = input_path.suffix.lower() == ".zip"
     is_export_kit = input_path.is_dir() and _is_export_kit(input_path)
     if source in ("elementor", "elementor-4", "elementor4", "elementor-atomic") and (is_zip or is_export_kit):

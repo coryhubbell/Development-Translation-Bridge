@@ -101,7 +101,7 @@ flowchart TD
 | `thrive` | Thrive Architect 10.8.10 | TCB HTML | `data-css` tokens + `tve_custom_style` |
 | `wpbakery` | WPBakery 8.7.3 | Shortcodes | `[vc_*]` |
 | `beaver-builder` | Beaver Builder and Beaver Themer | JSON, WXR, `.dat` | |
-| `avada` | Avada 7.15.3 | Shortcodes | `[fusion_*]` |
+| `avada` | Avada Builder | Shortcodes, WXR | `[fusion_*]` |
 
 ### Schema verification status
 
@@ -224,6 +224,8 @@ carry over as text for rebuilding the form on the destination.
 ./devtb transform-site beaver-builder bootstrap templates-header.dat -o beaver-html
 ./devtb transform-site oxygen-6 gutenberg wordpress-export.xml -o oxygen-blocks
 ./devtb transform-site oxygen-6 bootstrap oxygen-page-meta.json -o oxygen-html
+./devtb transform-site avada gutenberg wordpress-export.xml -o avada-blocks
+./devtb transform-site avada bootstrap avada-layout.txt -o avada-html
 ```
 
 Bricks accepts template JSON, multi-template ZIPs, and the global transfer ZIP.
@@ -246,6 +248,11 @@ identifies fields, menus, conditions, and theme styling to recreate.
 Oxygen 6 accepts WordPress WXR, builder JSON trees, and raw page metadata.
 The manifest identifies templates and components. Preflight flags selectors,
 dynamic elements, and template assignments that need rebuilding.
+
+Avada accepts WordPress WXR and saved Builder shortcodes. The site adapter
+keeps nested content, internal links, attachment references, and Library
+templates. It uses static equivalents for interactive elements where possible
+and flags theme styling and plugin-dependent features in preflight.
 
 These routes emit `site-manifest.json` and `preflight.json` alongside Gutenberg
 block markup or standalone Bootstrap pages. The manifest maps each source
