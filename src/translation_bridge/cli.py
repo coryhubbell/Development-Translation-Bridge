@@ -506,6 +506,22 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
 
     output_dir = Path(args.output_dir) if args.output_dir else input_path.parent / f"converted-{target}"
 
+    if args.block_theme and not args.wordpress_package:
+        print_error("--block-theme requires --wordpress-package")
+        return 1
+    if args.wordpress_package and target != "gutenberg":
+        print_error("WordPress import packages require Gutenberg output")
+        return 1
+
+    if source in ("wordpress", "gutenberg") and input_path.is_file():
+        if input_path.suffix.lower() != ".xml" or target != "gutenberg":
+            print_error("WordPress site imports use a content WXR input and Gutenberg output. "
+                        "Supply a Site Editor ZIP separately with --block-theme.")
+            return 1
+        from .parsers.wordpress_site import load_wordpress_site
+
+        return _transform_native_site(load_wordpress_site, input_path, output_dir, args)
+
     if source == "bricks":
         from .parsers.bricks_site import load_bricks_site
 
@@ -539,6 +555,10 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
 
         return _transform_native_site(load_thrive_site, input_path, output_dir, args)
 
+    if args.wordpress_package:
+        print_error("WordPress import packages require a supported native site export")
+        return 1
+
     is_zip = input_path.suffix.lower() == ".zip"
     is_export_kit = input_path.is_dir() and _is_export_kit(input_path)
     if source in ("elementor", "elementor-4", "elementor4", "elementor-atomic") and (is_zip or is_export_kit):
@@ -564,13 +584,19 @@ def _transform_native_site(loader, input_path: Path, output_dir: Path, args: arg
         return 1
     try:
         site = loader(input_path)
-        report = convert_site(site, target, get_converter_for_framework(target), output_dir, args.dry_run)
+        report = convert_site(
+            site, target, get_converter_for_framework(target), output_dir, args.dry_run,
+            wordpress_package=args.wordpress_package,
+            block_theme=Path(args.block_theme) if args.block_theme else None,
+        )
         if args.dry_run:
             print(json.dumps(report, indent=2, ensure_ascii=False))
         else:
             print_success(f"Converted {len(report['pages'])} pages and templates")
             print_info(f"Manifest: {output_dir / 'site-manifest.json'}")
             print_info(f"Preflight: {output_dir / 'preflight.json'}")
+            if "wordpress_package" in report:
+                print_info(f"WordPress import: {output_dir / report['wordpress_package']['instructions']}")
             if report["issues"] or report["dependencies"] or any(
                 page["rebuild"] or page["shortfalls"] or page["unresolved_links"] or page["remote_images"]
                 for page in report["pages"]
@@ -1165,6 +1191,10 @@ For more information, visit: https://github.com/coryhubbell/development-translat
     site_parser.add_argument("target", help="Target framework (e.g., bootstrap)")
     site_parser.add_argument("directory", help="Input template, export archive, or directory")
     site_parser.add_argument("-o", "--output-dir", help="Output directory path")
+    site_parser.add_argument("--wordpress-package", action="store_true",
+                             help="Add an importable WXR file and block theme to Gutenberg output")
+    site_parser.add_argument("--block-theme", help="Package an existing Site Editor theme ZIP")
+
     site_parser.add_argument(
         "-n", "--dry-run", action="store_true", help="Preview without writing"
     )

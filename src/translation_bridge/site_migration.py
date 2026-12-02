@@ -30,6 +30,7 @@ class SitePage:
     media_queries: list[str] = field(default_factory=list)
     placement: dict | None = None
     source_aliases: tuple[str, ...] = ()
+    gutenberg_markup: str | None = None
 
 
 @dataclass
@@ -41,6 +42,7 @@ class SiteExport:
     dependencies: list = field(default_factory=list)
     issues: list = field(default_factory=list)
     assets: dict[str, bytes] = field(default_factory=dict)
+    wordpress_wxr: bytes | None = None
 
 
 class ContentInventory(HTMLParser):
@@ -71,6 +73,8 @@ def slugify(value: str) -> str:
 
 
 def _page_filename(page: SitePage) -> str:
+    if page.gutenberg_markup is not None:
+        return f"wordpress-content/{page.id}.html"
     if page.kind in {"header", "footer"} and page.placement is None:
         return f"templates/{slugify(page.title) or 'layout'}.html"
     if page.route == "/":
@@ -115,11 +119,14 @@ def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dic
     files, records, preflight = {}, [], []
     for page in site.pages:
         output = _page_filename(page)
-        if not page.document.elements:
-            raise ValueError(f"Parser returned no elements for {page.member}")
-        markup = converter.convert(page.document.to_dict())
-        if not isinstance(markup, str) or not markup.strip():
-            raise ValueError(f"Converter returned no {target} markup for {page.member}")
+        if target == "gutenberg" and page.gutenberg_markup is not None:
+            markup = page.gutenberg_markup
+        else:
+            if not page.document.elements:
+                raise ValueError(f"Parser returned no elements for {page.member}")
+            markup = converter.convert(page.document.to_dict())
+            if not isinstance(markup, str) or not markup.strip():
+                raise ValueError(f"Converter returned no {target} markup for {page.member}")
         if target == "bootstrap":
             markup = _rewrite_site_links(markup, references, output)
         if page.stylesheet:
@@ -166,7 +173,7 @@ def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dic
                 "dependencies": site.dependencies}
     report = {
         "schema_version": 1, "source": source, "target": target, "pages": preflight,
-        "issues": site.issues, "dependencies": site.dependencies,
+        "issues": list(site.issues), "dependencies": site.dependencies,
     }
     if site.assets:
         manifest["assets"] = sorted(site.assets)
@@ -174,17 +181,30 @@ def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dic
     return files, manifest, report
 
 
-def convert_site(site: SiteExport, target: str, converter, output: Path, dry_run=False) -> dict:
+def convert_site(
+    site: SiteExport, target: str, converter, output: Path, dry_run=False, *,
+    wordpress_package: bool = False, block_theme: Path | None = None,
+) -> dict:
     """Convert in memory before publishing a new bundle with its two reports."""
     files, manifest, report = _prepare_output(site, target, converter)
+    package_files = {}
+    if wordpress_package:
+        from .wordpress_package import build_wordpress_package
+
+        if target != "gutenberg":
+            raise ValueError("WordPress import packages require Gutenberg output")
+        package_files, details, issues = build_wordpress_package(site, files, manifest["pages"], block_theme)
+        manifest["wordpress_package"] = report["wordpress_package"] = details
+        report["issues"].extend(issues)
     if dry_run:
         return report
 
     files["site-manifest.json"] = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
     files["preflight.json"] = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
     bundle = {name: content.encode("utf-8") for name, content in files.items()}
-    if bundle.keys() & site.assets.keys():
-        raise ValueError("Bundled media conflicts with a site output")
+    if bundle.keys() & package_files.keys() or (bundle.keys() | package_files.keys()) & site.assets.keys():
+        raise ValueError("Bundled media or WordPress package conflicts with a site output")
+    bundle.update(package_files)
     bundle.update(site.assets)
     if output.exists():
         try:

@@ -222,6 +222,26 @@ with supported page CSS and responsive breakpoints. The authenticated REST
 response includes the page manifest and preflight report under `stats.site`.
 Use the standalone CLI to write separate destination files.
 
+### Package an import for WordPress
+
+For a WordPress-to-WordPress move, start with a content export from Tools →
+Export and, when available, the theme ZIP from Appearance → Editor.
+
+```bash
+./devtb transform-site gutenberg gutenberg content.xml --wordpress-package --block-theme site-theme.zip -o wordpress-migration
+./devtb transform-site wpbakery gutenberg builder-export.xml --wordpress-package -o wordpress-migration
+```
+
+The bundle includes `wordpress/content.xml`, an installable block-theme ZIP,
+import steps, a site manifest, and preflight. A native WXR retains its
+original bytes. A flat Site Editor ZIP gets a theme directory while its
+files stay intact. When you omit the theme ZIP, the command
+builds a block theme with template parts, navigation, and shared styles.
+Pages converted from other builders import as drafts. Follow
+`wordpress/IMPORT.md` to activate the theme and run WordPress Importer.
+Keep Rewrite URLs enabled when importing. The report identifies assets and
+template assignments that need attention.
+
 ### Migrate native site exports
 
 Run these commands from the standalone Python CLI in the repository. The
