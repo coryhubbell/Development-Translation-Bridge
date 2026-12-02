@@ -2,12 +2,14 @@
 
 Thank you for your interest in contributing to DevelopmentTranslation Bridge! This guide will help you get set up and contributing in under 5 minutes.
 
+For current setup, API examples, and tests, see the [developer walkthrough](docs/developer-guide.md).
+
 ## Quick Start
 
 ```bash
 # Clone the repository
-git clone https://github.com/coryhubbell/development-translation-bridge.git
-cd development-translation-bridge
+git clone https://github.com/coryhubbell/Development-Translation-Bridge.git translation-bridge
+cd translation-bridge
 
 # Run the setup script (installs dependencies, configures environment)
 ./setup.sh
@@ -18,7 +20,7 @@ make setup
 make verify
 
 # Try a translation
-./devtb translate bootstrap divi examples/hero-bootstrap.html
+./devtb transform bootstrap divi examples/hero-bootstrap.html
 ```
 
 That's it! You're ready to contribute.

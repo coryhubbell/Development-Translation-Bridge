@@ -1,0 +1,11 @@
+flowchart TD
+    accTitle: Contribution and verification workflow
+    accDescr: Start from a reproducible fixture, update the owning adapter, verify the normal entry points and submit a pull request with the results.
+    report["Reproduce using a permitted fixture"] --> locate["Trace the parser, converter or site adapter"]
+    locate --> change["Make the focused change"]
+    change --> tests["Run focused tests and check content fidelity"]
+    tests --> runtime{"Does it affect WordPress output?"}
+    runtime -->|Yes| wordpress["Install the theme and try the regular workflow"]
+    runtime -->|No| verify["Run project verification"]
+    wordpress --> verify
+    verify --> pull["Open a PR with fixtures, results and limitations"]

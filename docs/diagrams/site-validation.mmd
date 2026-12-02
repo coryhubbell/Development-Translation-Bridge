@@ -1,0 +1,12 @@
+flowchart TD
+    accTitle: Stage and verify a site migration
+    accDescr: Keep the original export, read the conversion reports, fix flagged items, and verify the destination before publishing.
+    export["Export pages, settings and media"] --> convert["Convert to the chosen destination"]
+    convert --> preflight["Review manifest and preflight"]
+    preflight --> gaps{"Missing URLs, media or features?"}
+    gaps -->|Yes| fix["Supply source assets or rebuild destination features"]
+    fix --> stage["Test on a staging destination"]
+    gaps -->|No| stage
+    stage --> check{"Content, links and layout pass?"}
+    check -->|Needs work| fix
+    check -->|Yes| publish["Publish and confirm redirects"]

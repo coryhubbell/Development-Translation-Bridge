@@ -1,0 +1,15 @@
+flowchart TD
+    accTitle: Choose a Translation Bridge workflow
+    accDescr: The WordPress theme previews and converts exports. The command line converts files and creates installable WordPress and offline Bootstrap packages.
+    source["Native builder export"] --> choice{"What do you need?"}
+    choice -->|Preview in WordPress| visual["Visual Interface"]
+    choice -->|Convert one file| page["CLI transform"]
+    choice -->|Migrate a site| site["CLI transform-site"]
+    visual --> combined["Combined result and site report"]
+    page --> output["Converted file"]
+    site --> wordpress["Gutenberg files or WordPress import"]
+    site --> bootstrap["Bootstrap pages or offline bundle"]
+    combined --> review["Review output before publishing"]
+    output --> review
+    wordpress --> review
+    bootstrap --> review
