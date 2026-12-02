@@ -1626,7 +1626,8 @@ def test_wpbakery_wxr_carries_compiled_styles_and_custom_breakpoints(tmp_path, t
     assert report["pages"][0]["shortfalls"] == {}
     assert any(entry["type"] == "css" for entry in report["pages"][0]["rebuild"])
     markup = (output / "index.html").read_text()
-    assert "Responsive WPBakery migration" in markup
+    assert ">Responsive WPBakery migration &amp; layout</h1>" in markup
+    assert "&lt;strong&gt;" not in markup
     assert "Desktop and tablet message" in markup
     assert "padding-top:48px!important" in markup
     assert "padding-top:28px!important" in markup

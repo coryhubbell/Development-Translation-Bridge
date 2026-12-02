@@ -60,6 +60,7 @@ _WIDGET_TYPES = {
 }
 
 _STRIP_TAGS_RE = re.compile(r"<[^>]+>")
+_HEADING_TAG_RE = re.compile(r"</?[a-z][\w-]*(?:\s[^<>]*)?/?>", re.I)
 THEME_SHORTCODE = re.compile(r"\[/?((?!vc_)[a-z][a-z0-9_-]*)(?=[\s/\]])[^\]\r\n]*\]", re.I)
 
 
@@ -167,7 +168,10 @@ class WPBakeryParser:
         if widget_type == "text-editor":
             out["editor"] = content
         elif widget_type == "heading":
-            out["title"] = attrs.get("text", text)
+            title = attrs.get("text", text)
+            if self.portable:
+                title = unescape(_HEADING_TAG_RE.sub("", title)).strip()
+            out["title"] = title
             match = re.search(r"tag:(h[1-6])", attrs.get("font_container", ""))
             out["header_size"] = match.group(1) if match else "h2"
         elif widget_type == "button":

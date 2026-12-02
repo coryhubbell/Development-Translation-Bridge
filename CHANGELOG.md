@@ -22,6 +22,7 @@ Nothing yet.
 
 - Route Bricks exports to their native adapter and use the canonical fallback when an Elementor kit has no registered destination pair.
 - Preserve nested Kadence button labels and links in both runtimes.
+- Render WPBakery custom heading labels as readable text in portable output.
 - Pin standalone Bootstrap documents to Bootstrap 5.3.9.
 
 ## [5.2.0] — 2026-12-02

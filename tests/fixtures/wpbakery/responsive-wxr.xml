@@ -10,7 +10,7 @@
       <wp:post_name>home</wp:post_name>
       <wp:post_type>page</wp:post_type>
       <content:encoded><![CDATA[
-[vc_row css=".vc_custom_123{padding-top:48px!important;background-color:#123456;}"][vc_column width="1/2"][vc_column_text]<h1>Responsive WPBakery migration</h1><p><a href="/details/">Read our guide</a></p>[/vc_column_text][/vc_column][vc_column width="1/2"][vc_column_text css=".vc_custom_456{margin-top:8px;}"]<p>Desktop and tablet message</p>[/vc_column_text][/vc_column][/vc_row]
+[vc_row css=".vc_custom_123{padding-top:48px!important;background-color:#123456;}"][vc_column width="1/2"][vc_custom_heading text="<strong>Responsive WPBakery migration</strong> &amp; layout" font_container="tag:h1"][vc_column_text]<p><a href="/details/">Read our guide</a></p>[/vc_column_text][/vc_column][vc_column width="1/2"][vc_column_text css=".vc_custom_456{margin-top:8px;}"]<p>Desktop and tablet message</p>[/vc_column_text][/vc_column][/vc_row]
       ]]></content:encoded>
       <wp:postmeta>
         <wp:meta_key>_wpb_shortcodes_custom_css</wp:meta_key>
