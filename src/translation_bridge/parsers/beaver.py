@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from html import escape
 import json
-from urllib.parse import urlsplit
 from typing import Any, Dict, List, Optional, Union
 
+from translation_bridge.parsers.portable_markup import portable_url
 from translation_bridge.parsers.universal import (
     UniversalDocument,
     UniversalElement,
@@ -73,17 +73,6 @@ def beaver_nodes(data):
 def node_settings(node):
     settings = node.get("settings")
     return settings if isinstance(settings, dict) else {}
-
-
-def source_url(value):
-    value = value.strip() if isinstance(value, str) else ""
-    try:
-        scheme = urlsplit(value).scheme
-    except ValueError:
-        return ""
-    if scheme not in {"", "https", "http", "mailto", "tel"}:
-        return ""
-    return value
 
 
 def photo_url(settings):
@@ -191,15 +180,15 @@ class BeaverParser:
         if module in {"rich-text", "icon"}:
             return "text-editor", {"editor": str(settings.get("text") or "")}
         if module == "heading":
-            if link := source_url(settings.get("link")):
+            if link := portable_url(settings.get("link")):
                 tag = settings.get("tag")
                 tag = tag if tag in _HEADING_TAGS else "h2"
                 title = escape(str(settings.get("heading", "")))
                 body = _linked_html(title, link, settings.get("link_target"), settings.get("link_nofollow"))
                 return "html", {"html": f"<{tag}>{body}</{tag}>"}
         if module == "photo":
-            url = source_url(photo_url(settings))
-            if url and (link := source_url(settings.get("link_url"))):
+            url = portable_url(photo_url(settings))
+            if url and (link := portable_url(settings.get("link_url"))):
                 alt = escape(str(settings.get("alt", "")))
                 body = f'<img src="{escape(url)}" alt="{alt}" class="img-fluid">'
                 body = _linked_html(body, link, settings.get("link_url_target"), settings.get("link_url_nofollow"))
@@ -208,7 +197,7 @@ class BeaverParser:
                 return self._placeholder(module, "Photo URL missing")
             return widget, {"image": {"url": url, "alt": str(settings.get("alt", ""))}}
         if module == "button":
-            settings = {**settings, "link": source_url(settings.get("link"))}
+            settings = {**settings, "link": portable_url(settings.get("link"))}
         if module not in {"heading", "photo", "button", "separator", "html"}:
             text = " ".join(
                 settings[key] for key in ("heading", "title", "text", "content", "description")

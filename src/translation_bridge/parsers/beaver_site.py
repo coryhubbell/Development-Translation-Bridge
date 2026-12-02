@@ -1,14 +1,14 @@
 """Read Beaver Builder layout data and Beaver Themer placement metadata."""
 
 from html import escape
-from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
 from urllib.parse import parse_qs, urlsplit
 
 from ..site_migration import ContentInventory, SiteExport, SitePage, slugify
-from .beaver import BeaverParser, beaver_nodes, node_settings, photo_url, source_url
+from .beaver import BeaverParser, beaver_nodes, node_settings, photo_url
+from .portable_markup import has_active_markup, portable_url
 from .php_serialized import read_php_data
 from .wordpress_export import attachment_urls, post_meta, read_wxr
 
@@ -27,26 +27,6 @@ _PLACEMENT_FIELDS = {
 }
 _BUILDER_SHORTCODE = re.compile(r"\[/?(?:wpbb(?:-if)?|fl_builder_insert_layout)\b[^\]]*\]", re.I)
 _SERIALIZED = re.compile(r"^(?:[aOsbid]:|N;)")
-
-
-class _MarkupCheck(HTMLParser):
-    """Identify custom markup that should be displayed as source for review."""
-
-    def __init__(self, markup):
-        super().__init__()
-        self.active = False
-        self.feed(markup)
-
-    def handle_starttag(self, tag, attrs):
-        if tag in {"script", "style", "iframe", "object", "embed", "svg", "math", "base", "link", "meta", "form"}:
-            self.active = True
-        for name, value in attrs:
-            if name.startswith("on") or name in {"srcdoc", "srcset", "action", "formaction", "ping"}:
-                self.active = True
-            if name in {"href", "src", "poster", "background"} and value and not source_url(value):
-                self.active = True
-            if name == "style" and value and re.search(r"[\x5c@()]|\bexpression\b", value, re.I):
-                self.active = True
 
 
 def _decode_meta(value):
@@ -81,7 +61,7 @@ def _page(member, source_id, title, route, kind, data, *, url="", media=None, se
                 fields["alt"] = fields.get("alt") or attachment.get("alt", "")
                 if fields["photo_src"] or fields.get("photo"):
                     counts["images"] += 1
-                if not source_url(fields["photo_src"]):
+                if not portable_url(fields["photo_src"]):
                     rebuild.append({"type": "media", "node": node_id,
                                     "reason": "Resolve the Beaver photo URL"})
                 if fields.get("link_url"):
@@ -95,7 +75,7 @@ def _page(member, source_id, title, route, kind, data, *, url="", media=None, se
             if markup_key and isinstance(markup := fields.get(markup_key), str):
                 for group, count in ContentInventory(markup).counts().items():
                     counts[group] += count
-                if _MarkupCheck(markup).active:
+                if has_active_markup(markup):
                     fields.update(type="html", html=f"<pre>{escape(_replace_dynamic_shortcodes(markup))}</pre>")
                     rebuild.append({"type": "custom-html", "node": node_id,
                                     "reason": "Review active markup preserved as escaped source"})

@@ -94,7 +94,7 @@ flowchart TD
 | `divi` | DIVI 4.27.0 | Shortcodes | `[et_pb_*]` |
 | `divi-5` | DIVI 5.0.0 | Block markup | `<!-- wp:divi/* -->` |
 | `oxygen` | Oxygen 4.8.3 | JSON | Legacy `ct_*` schema |
-| `oxygen-6` | Oxygen 6.0.0 | JSON tree | Breakdance-derived `EssentialElements\*` namespace |
+| `oxygen-6` | Oxygen 6 | JSON tree, WXR | Native `OxygenElements\\*` nodes |
 | `gutenberg` | WordPress 6.9.0 | Block markup | Canonical core blocks |
 | `bricks` | Bricks 2.3.5 | JSON | Flat element registry with `parent` ids |
 | `kadence` | Kadence Blocks 3.7.2 | Block markup | `kadence/*` blocks + `core/*` fallthrough |
@@ -117,16 +117,13 @@ against real evidence**:
 - **`divi-5`** — verified against the Divi 5 block-format docs: content lives
   in the top-level `content` attribute group with unicode-escaped HTML and
   the responsive `desktop.value` wrapper.
-- **`oxygen-6`** — node shape verified against a **real Breakdance element
-  export** (committed at `tests/fixtures/oxygen6/`): integer ids,
-  `data`-nested type/properties, `_parentId` back-references, and
-  `content.content` field grouping. Oxygen 6 shares ~80% of Breakdance's
-  codebase; if Oxygen 6 ships its own element namespace, the parser's
-  namespace-agnostic lookup already handles it and the emitter's prefix is a
-  single constant.
+- **`oxygen-6`** — the migration CLI was verified with native Oxygen 6.2.3
+  page metadata and WordPress WXR. It reads `tree_json_string` and restores
+  native headings, links, images, and nested markup. Earlier Breakdance-shaped
+  inputs remain supported.
 
-`tests/Unit/ProxySchemaVerificationTest.php` pins all of the above, including
-parsing the real export end-to-end.
+The PHP proxy tests cover the original fixtures. Python site conversion tests
+also cover the captured native Oxygen 6 page metadata.
 
 ---
 
@@ -216,7 +213,7 @@ JSON exports as well as raw builder markup. A library export becomes one output
 document with its layouts in export order. Contact form labels and submit copy
 carry over as text for rebuilding the form on the destination.
 
-### Migrate Bricks, Kadence, WPBakery, and Beaver exports
+### Migrate native site exports
 
 ```bash
 ./devtb transform-site bricks gutenberg export.bricks.zip -o bricks-blocks
@@ -225,6 +222,8 @@ carry over as text for rebuilding the form on the destination.
 ./devtb transform-site wpbakery gutenberg wordpress-export.xml -o wpbakery-blocks
 ./devtb transform-site beaver-builder gutenberg wordpress-export.xml -o beaver-blocks
 ./devtb transform-site beaver-builder bootstrap templates-header.dat -o beaver-html
+./devtb transform-site oxygen-6 gutenberg wordpress-export.xml -o oxygen-blocks
+./devtb transform-site oxygen-6 bootstrap oxygen-page-meta.json -o oxygen-html
 ```
 
 Bricks accepts template JSON, multi-template ZIPs, and the global transfer ZIP.
@@ -243,6 +242,10 @@ template `.dat` files, supplied individually or together in a directory.
 Nested layout content carries over, and Themer layouts are written under
 `templates/<type>/`. The manifest records exported placement rules. Preflight
 identifies fields, menus, conditions, and theme styling to recreate.
+
+Oxygen 6 accepts WordPress WXR, builder JSON trees, and raw page metadata.
+The manifest identifies templates and components. Preflight flags selectors,
+dynamic elements, and template assignments that need rebuilding.
 
 These routes emit `site-manifest.json` and `preflight.json` alongside Gutenberg
 block markup or standalone Bootstrap pages. The manifest maps each source
@@ -907,9 +910,8 @@ frameworks through a canonical responsive model.
 On Oxygen: classic Oxygen (4.x) support is fully hardened — real `ct_*`/`oxy_*`
 vocabulary, every storage shape (JSON tree, wrapper, flat list, shortcodes),
 full style passthrough with unit normalization, and responsive `media`
-round-tripping. The `oxygen-6` path intentionally tracks the verified
-Breakdance-derived schema (~80% shared codebase) rather than chasing
-Oxygen 6-specific deltas.
+round-tripping. The `oxygen-6` migration path reads native
+`OxygenElements` payloads and also accepts the earlier Breakdance fixtures.
 
 ### Next (4.7+)
 

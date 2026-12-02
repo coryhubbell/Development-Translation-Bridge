@@ -378,7 +378,8 @@ class BootstrapConverter:
         # Build attributes
         style_attr = f' style="{"; ".join(style_parts)}"' if style_parts else ""
         class_attr = f' class="{" ".join(class_parts)}"' if class_parts else ""
-        id_attr = f' id="{element_id}"' if element_id and self.include_metadata else ""
+        anchor = settings.get("_element_id") or (element_id if self.include_metadata else "")
+        id_attr = f' id="{escape(str(anchor))}"' if anchor else ""
 
         # Custom CSS as data attribute for reference
         custom_css_attr = ""
@@ -390,7 +391,9 @@ class BootstrapConverter:
             self._convert_element(child, depth + 1) for child in children
         )
 
-        tag = "div" if is_inner else "section"
+        tag = settings.get("_semantic_tag")
+        if tag not in {"div", "section", "article", "main", "aside", "header", "footer", "nav"}:
+            tag = "div" if is_inner else "section"
         return f"""{indent}<{tag}{id_attr}{class_attr}{style_attr}{custom_css_attr}>
 {child_html}
 {indent}</{tag}>"""
@@ -493,7 +496,8 @@ class BootstrapConverter:
 
         style_attr = f' style="{"; ".join(style_parts)}"' if style_parts else ""
 
-        return f"{indent}<{tag}{style_attr}>{escape(title)}</{tag}>"
+        anchor = f' id="{escape(settings["_element_id"])}"' if settings.get("_element_id") else ""
+        return f"{indent}<{tag}{anchor}{style_attr}>{escape(title)}</{tag}>"
 
     def _convert_text_editor(self, element: Dict[str, Any], depth: int = 0) -> str:
         """Convert text-editor widget (preserves HTML content)."""

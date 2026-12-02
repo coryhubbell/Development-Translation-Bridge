@@ -1,24 +1,11 @@
-"""
-Translation Bridge v4 - Oxygen 6 (Breakdance-based) JSON Source Parser.
-
-Parses Oxygen 6 / Breakdance element trees into the universal element shape.
-The node shape mirrors the PHP parser, verified against a real Breakdance
-export (v4.4.0): integer ids, the element payload nested under ``data``,
-``_parentId`` back-references, content fields under
-``properties.content.content`` (heading tag key is the plural ``tags``),
-and design data under ``properties.design`` with ``breakpoint_*`` leaves.
-
-Accepted input shapes: the ``{"tree": {"root": {...}}, "_nextNodeId": N}``
-envelope, the ``{"source": ..., "element": {...}}`` element-copy envelope,
-bare nodes/lists, and the legacy flat proxy shape (type/properties at the
-node top level).
-"""
+"""Parse native Oxygen 6 and Breakdance-compatible JSON element trees."""
 
 from __future__ import annotations
 
 import json
 from typing import Any, Dict, List, Optional, Union
 
+from translation_bridge.parsers.oxygen6_native import NATIVE_NAMESPACE, node_data, parse_native_node
 from translation_bridge.parsers.universal import (
     UniversalDocument,
     UniversalElement,
@@ -91,7 +78,7 @@ class Oxygen6Parser:
         if isinstance(data, str):
             data = json.loads(data)
 
-        nodes = self._extract_root_nodes(data)
+        nodes = self.source_nodes(data)
         roots = [
             el
             for node in nodes
@@ -103,11 +90,23 @@ class Oxygen6Parser:
     # Input-shape handling
     # ------------------------------------------------------------------
 
-    def _extract_root_nodes(self, data: Any) -> List[Dict[str, Any]]:
+    def source_nodes(self, data: Any) -> List[Dict[str, Any]]:
+        """Unwrap an export and return its top-level renderable nodes."""
         if isinstance(data, list):
             return [node for node in data if isinstance(node, dict)]
         if not isinstance(data, dict):
             return []
+
+        wrapped = data.get("_oxygen_data")
+        if isinstance(wrapped, (dict, str)):
+            return self.source_nodes(json.loads(wrapped) if isinstance(wrapped, str) else wrapped)
+        serialized = data.get("tree_json_string")
+        if isinstance(serialized, str):
+            return self.source_nodes(json.loads(serialized))
+
+        root = data.get("root")
+        if isinstance(root, dict) and node_data(root).get("type") == "root":
+            return [node for node in (root.get("children") or []) if isinstance(node, dict)]
 
         tree = data.get("tree")
         if isinstance(tree, dict):
@@ -141,14 +140,14 @@ class Oxygen6Parser:
     # ------------------------------------------------------------------
 
     def _parse_node(self, node: Dict[str, Any], is_inner: bool) -> Optional[UniversalElement]:
-        data = node.get("data") if isinstance(node.get("data"), dict) else node
+        data = node_data(node)
         type_full = str(data.get("type", ""))
         if not type_full or type_full == "root":
             return None
 
         local = type_full.rsplit("\\", 1)[-1]
         properties = data.get("properties") if isinstance(data.get("properties"), dict) else {}
-        flat = self._flatten_properties(properties)
+        flat = self.content_fields(properties)
         element_id = str(node.get("id", ""))
 
         responsive = None
@@ -157,6 +156,13 @@ class Oxygen6Parser:
             canonical = oxygen6_design_to_canonical(design)
             if canonical:
                 responsive = {"styles": canonical}
+
+        if type_full.startswith(NATIVE_NAMESPACE):
+            children = [
+                child for child_node in node.get("children", []) or []
+                if isinstance(child_node, dict) and (child := self._parse_node(child_node, True))
+            ]
+            return parse_native_node(local, properties, flat, element_id, is_inner, responsive, children)
 
         if local in _CONTAINER_TYPES:
             element = UniversalElement(
@@ -186,7 +192,7 @@ class Oxygen6Parser:
         return element
 
     @staticmethod
-    def _flatten_properties(properties: Dict[str, Any]) -> Dict[str, Any]:
+    def content_fields(properties: Dict[str, Any]) -> Dict[str, Any]:
         """Merge the sectioned property bag into one flat content bag.
 
         Real exports group content under ``properties.content.<section>``;

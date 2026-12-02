@@ -1790,3 +1790,93 @@ def test_beaver_rejects_non_data_objects_before_publishing(tmp_path):
     assert result.returncode == 1
     assert "Unsupported class in PHP serialization" in result.stdout + result.stderr
     assert not output.exists()
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_native_oxygen_6_wordpress_export_keeps_content_and_template_metadata(tmp_path, target):
+    from xml.sax.saxutils import escape
+
+    fixture = Path(__file__).parents[1] / "fixtures/oxygen6/oxygen-6.2.3-page-meta.json"
+    raw = fixture.read_text(encoding="utf-8")
+    setup = {
+        "conditions": [{"type": "post-type", "value": "page"}],
+        "priority": 10,
+    }
+    guide = {
+        "root": {"id": 1, "data": {"type": "root"}, "children": [{
+            "id": 2, "data": {"type": "OxygenElements\\Text", "properties": {
+                "content": {"content": {"text": "Migration guide"}},
+                "settings": {"advanced": {"tag": "h1", "id": "details"}},
+            }},
+        }]},
+    }
+    header = {
+        "root": {"id": 1, "data": {"type": "root"}, "children": [{
+            "id": 2, "data": {"type": "OxygenElements\\Container", "properties": {
+                "settings": {"advanced": {"tag": "header"}},
+            }},
+            "children": [{
+                "id": 3, "data": {"type": "OxygenElements\\TextLink", "properties": {
+                    "content": {"content": {"text": "Read more", "url": "/guide/"}},
+                }},
+            }],
+        }]},
+    }
+
+    def wxr_item(post_id, post_type, slug, layout, template=None):
+        meta = {"_oxygen_data": layout}
+        if template:
+            meta["_oxygen_template_settings"] = json.dumps(template)
+        fields = "".join(
+            f"<wp:postmeta><wp:meta_key>{key}</wp:meta_key>"
+            f"<wp:meta_value>{escape(value)}</wp:meta_value></wp:postmeta>"
+            for key, value in meta.items()
+        )
+        return (
+            f"<item><title>{slug.title()}</title><link>https://oxygen-source.example/{slug}/</link>"
+            f"<wp:post_id>{post_id}</wp:post_id><wp:post_type>{post_type}</wp:post_type>"
+            f"<wp:post_name>{slug}</wp:post_name>{fields}</item>"
+        )
+
+    xml = tmp_path / "site.xml"
+    xml.write_text(
+        '<rss xmlns:wp="http://wordpress.org/export/1.2/"><channel><wp:wxr_version>1.2</wp:wxr_version>'
+        + wxr_item(10, "page", "overview", raw)
+        + wxr_item(11, "page", "guide", json.dumps({"tree_json_string": json.dumps(guide)}))
+        + wxr_item(12, "oxygen_header", "site-header", json.dumps({"tree_json_string": json.dumps(header)}), setup)
+        + "</channel></rss>",
+        encoding="utf-8",
+    )
+
+    output = tmp_path / "result"
+    result = run_site("oxygen-6", target, xml, output)
+    assert result.returncode == 0, result.stdout + result.stderr
+    manifest = json.loads((output / "site-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["source"]["format"] == "wordpress-wxr"
+    assert manifest["pages"][2]["placement"] == {"type": "header", "settings": setup}
+    header_path = output / "templates/header/site-header.html"
+    assert header_path.is_file() and "<header" in header_path.read_text(encoding="utf-8")
+    overview = (output / "overview.html").read_text(encoding="utf-8")
+    assert "Oxygen migration — café guide</h1>" in overview
+    assert "<strong>formatted copy</strong>" in overview
+    assert "<h2>Linked guide card</h2><p>Keep every nested child.</p></a>" in overview
+    assert 'alt="A migration proof image"' in overview
+    assert "<figcaption>Native image reference</figcaption></figure>" in overview
+    assert "<ul><li><p>First checklist item</p></li>" in overview
+    route = "guide.html" if target == "bootstrap" else "/guide/"
+    assert f'href="{route}?from=oxygen#details"' in overview
+    assert 'id="details"' in (output / "guide.html").read_text(encoding="utf-8")
+    report = json.loads((output / "preflight.json").read_text(encoding="utf-8"))
+    assert not any(page["shortfalls"] for page in report["pages"])
+    assert {item["type"] for item in report["pages"][0]["rebuild"]} == {"selectors"}
+
+
+def test_oxygen_native_html_code_is_reviewable_without_running_it():
+    from translation_bridge.parsers.oxygen6 import Oxygen6Parser
+
+    node = {"id": 2, "data": {"type": "OxygenElements\\HtmlCode", "properties": {
+        "content": {"content": {"html_code": "<script>/* source-only */</script>"}},
+    }}}
+    document = Oxygen6Parser().parse({"element": node})
+    markup = document.elements[0].settings["html"]
+    assert markup == "<pre>&lt;script&gt;/* source-only */&lt;/script&gt;</pre>"

@@ -311,7 +311,8 @@ class GutenbergConverter:
             attrs["textAlign"] = align
         attrs.update(self._denormalize_settings(settings))
         # `wp-block-heading` is canonical since WP 6.3.
-        html = f'<h{level} class="wp-block-heading">{escape(str(title))}</h{level}>'
+        anchor = f' id="{escape(attrs["anchor"])}"' if isinstance(settings.get("_element_id"), str) and attrs.get("anchor") else ""
+        html = f'<h{level} class="wp-block-heading"{anchor}>{escape(str(title))}</h{level}>'
         return self._build_block("core/heading", attrs, html)
 
     def _build_paragraph_block(self, settings: Dict[str, Any], content: str = "") -> str:
@@ -792,9 +793,17 @@ class GutenbergConverter:
                 inner_blocks.append(self._convert_component(child))
         inner = "\n".join(b for b in inner_blocks if b)
         attrs = self._denormalize_settings(settings)
+        tag = settings.get("_semantic_tag", "div")
+        if tag in {"section", "article", "main", "aside", "header", "footer", "nav"}:
+            attrs["tagName"] = tag
+        else:
+            tag = "div"
         if css_class := settings.get("_site_style_class"):
             attrs["className"] = " ".join(filter(None, (attrs.get("className"), css_class)))
-            html = f'<div class="wp-block-group {escape(attrs["className"])}">\n{inner}\n</div>'
+        anchor = f' id="{escape(settings["_element_id"])}"' if settings.get("_element_id") else ""
+        if tag != "div" or settings.get("_site_style_class") or anchor:
+            css_suffix = " " + escape(attrs["className"]) if attrs.get("className") else ""
+            html = f'<{tag} class="wp-block-group{css_suffix}"{anchor}>\n{inner}\n</{tag}>'
             return self._build_block("core/group", attrs, html)
         return self._wrap_in_group(inner, attrs)
 
