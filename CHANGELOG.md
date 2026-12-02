@@ -9,6 +9,8 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 ## [Unreleased]
 
+## [5.6.0]
+
 ### Added
 
 - Convert native Elementor Website Template ZIPs and Divi Theme Builder JSON in the WordPress theme. Preserve document boundaries, supported shared styles, and layout assignments in Gutenberg and Bootstrap output, with a downloadable migration report.
