@@ -295,16 +295,14 @@ class DEVTB_Translator {
 				throw new \Exception( sprintf( 'Parser not found for framework: %s', $framework ) );
 			}
 
-			// Validate content before parsing
-			if ( ! $parser->is_valid_content( $content ) ) {
-				throw new \Exception( 'Invalid content format for framework' );
-			}
-
 			if ( $parser instanceof DEVTB_WPBakery_Parser && is_string( $content ) && DEVTB_WPBakery_WXR_Parser::matches( $content ) ) {
 				$export     = ( new DEVTB_WPBakery_WXR_Parser() )->parse( $content );
 				$components = $export['components'];
 				$this->stats['site'] = $export['report'];
 			} else {
+				if ( ! $parser->is_valid_content( $content ) ) {
+					throw new \InvalidArgumentException( 'Invalid content format for framework' );
+				}
 				$components = $parser->parse( $content );
 			}
 

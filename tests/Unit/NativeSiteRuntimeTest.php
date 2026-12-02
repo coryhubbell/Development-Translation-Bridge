@@ -6,6 +6,7 @@
  */
 
 use DEVTB\TranslationBridge\Core\DEVTB_Translator;
+use DEVTB\TranslationBridge\Parsers\DEVTB_WPBakery_Parser;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -102,7 +103,13 @@ class NativeSiteRuntimeTest extends TestCase {
 		$this->assertFalse( $translator->translate( '{"tree_json_string":"invalid"}', 'oxygen-6', 'gutenberg' ) );
 		$wxr = self::fixture( 'wpbakery/responsive-wxr.xml' );
 		$declared = str_replace( '<rss', '<!DOCTYPE rss><rss', $wxr );
-		$this->assertFalse( $translator->translate( $declared, 'wpbakery', 'bootstrap' ) );
-		$this->assertFalse( $translator->translate( '<rss><channel><item>[vc_row]</item></channel></rss>', 'wpbakery', 'bootstrap' ) );
+		$rss = '<rss><channel><item>[vc_row]</item></channel></rss>';
+		$parser = new DEVTB_WPBakery_Parser();
+		$this->assertTrue( $parser->is_valid_content( $wxr ) );
+		foreach ( [ $declared, $rss ] as $invalid ) {
+			$this->assertFalse( $translator->translate( $invalid, 'wpbakery', 'bootstrap' ) );
+			$this->assertFalse( $parser->is_valid_content( $invalid ) );
+			$this->assertSame( [], $parser->parse( $invalid ) );
+		}
 	}
 }

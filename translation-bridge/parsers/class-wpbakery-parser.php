@@ -146,7 +146,11 @@ class DEVTB_WPBakery_Parser implements DEVTB_Parser_Interface {
 		}
 
 		if ( DEVTB_WPBakery_WXR_Parser::matches( $content ) ) {
-			return ( new DEVTB_WPBakery_WXR_Parser() )->parse( $content )['components'];
+			try {
+				return ( new DEVTB_WPBakery_WXR_Parser() )->parse( $content )['components'];
+			} catch ( \InvalidArgumentException $e ) {
+				return [];
+			}
 		}
 
 		$components = [];
@@ -666,7 +670,7 @@ class DEVTB_WPBakery_Parser implements DEVTB_Parser_Interface {
 		}
 
 		if ( DEVTB_WPBakery_WXR_Parser::matches( $content ) ) {
-			return true;
+			return $this->parse( $content ) !== [];
 		}
 
 		// Check for WPBakery/Visual Composer shortcodes
