@@ -25,6 +25,17 @@ namespace DEVTB\TranslationBridge\Utils;
 class DEVTB_HTML_Helper {
 
 	/**
+	 * Identify supported video hosting pages so they are treated as embeds.
+	 */
+	public static function video_provider( string $url ): string {
+		return match ( strtolower( (string) parse_url( $url, PHP_URL_HOST ) ) ) {
+			'youtube.com', 'www.youtube.com', 'youtu.be' => 'youtube',
+			'vimeo.com', 'www.vimeo.com', 'player.vimeo.com' => 'vimeo',
+			default => '',
+		};
+	}
+
+	/**
 	 * Parse HTML string into DOMDocument
 	 *
 	 * @param string $html HTML string.

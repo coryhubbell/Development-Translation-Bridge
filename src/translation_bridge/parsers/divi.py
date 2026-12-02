@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Union
 
+from translation_bridge.parsers.divi_portability import read_divi_layout, render_contact_form
 from translation_bridge.parsers.shortcodes import parse_shortcodes
 from translation_bridge.parsers.universal import (
     UniversalDocument,
@@ -50,7 +51,6 @@ _WIDGET_TYPES = {
     "et_pb_circle_counter": "counter",
     "et_pb_bar_counters": "progress",
     "et_pb_countdown_timer": "countdown",
-    "et_pb_contact_form": "form",
     "et_pb_social_media_follow": "social-icons",
     "et_pb_map": "google_maps",
     "et_pb_pricing_tables": "price-table",
@@ -59,7 +59,6 @@ _WIDGET_TYPES = {
 }
 
 _STRIP_TAGS_RE = re.compile(r"<[^>]+>")
-_HEADING_RE = re.compile(r"<h([1-6])[^>]*>(.*?)</h[1-6]>", re.S)
 
 
 @ParserRegistry.register(
@@ -67,7 +66,7 @@ _HEADING_RE = re.compile(r"<h([1-6])[^>]*>(.*?)</h[1-6]>", re.S)
     framework="divi",
     description="Classic DIVI [et_pb_*] shortcode parser",
     version="4.11.0",
-    file_extensions=[".txt", ".html"],
+    file_extensions=[".txt", ".html", ".json"],
 )
 class DiviParser:
     """Parse DIVI 4 shortcodes into a UniversalDocument."""
@@ -77,9 +76,8 @@ class DiviParser:
             return self.parse(handle.read())
 
     def parse(self, content: Union[str, List[str]]) -> UniversalDocument:
-        if isinstance(content, list):
-            content = "\n".join(content)
-        if not isinstance(content, str) or not content.strip():
+        content, _ = read_divi_layout(content)
+        if not content.strip():
             return UniversalDocument()
         # DIVI 5 block markup is a different format entirely.
         if re.search(r"<!--\s*/?wp:divi/", content):
@@ -94,6 +92,21 @@ class DiviParser:
     def _parse_node(self, node: Dict[str, Any], is_inner: bool) -> Optional[UniversalElement]:
         tag = node["tag"]
         attrs = node["attrs"]
+
+        if tag == "et_pb_contact_form":
+            labels = []
+            for child in node["children"]:
+                if child["tag"] == "et_pb_contact_field":
+                    field = child["attrs"]
+                    label = field.get("field_title") or field.get("field_id")
+                    if label:
+                        labels.append(label)
+            return UniversalElement(
+                id="", el_type="widget", widget_type="html", is_inner=is_inner,
+                settings={"html": render_contact_form(
+                    labels, attrs.get("submit_button_text", ""), attrs.get("title", "")
+                )},
+            )
 
         if tag in _CONTAINER_TYPES:
             element = UniversalElement(
@@ -122,11 +135,7 @@ class DiviParser:
         text = _STRIP_TAGS_RE.sub("", content).strip()
 
         if widget_type == "text-editor":
-            # DIVI text modules may embed headings — surface them as title.
-            heading = _HEADING_RE.search(content)
-            if heading and not text.replace(_STRIP_TAGS_RE.sub("", heading.group(2)).strip(), "").strip():
-                pass  # pure-heading text module stays a text widget with the full content
-            out["editor"] = text
+            out["editor"] = content
         elif widget_type == "heading":
             out["title"] = attrs.get("title", text)
             out["header_size"] = attrs.get("heading_level", "h2")
@@ -166,7 +175,7 @@ class DiviParser:
             out["ending_number"] = attrs.get("number", "")
         elif widget_type == "video":
             out["youtube_url"] = attrs.get("src", "")
-        elif widget_type in ("countdown", "form", "google_maps", "slides"):
+        elif widget_type in ("countdown", "google_maps", "slides"):
             if attrs.get("title"):
                 out["title"] = attrs["title"]
                 out["form_name"] = attrs["title"]

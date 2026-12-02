@@ -393,11 +393,11 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 			$attributes['style'] = DEVTB_CSS_Helper::to_inline( $component->styles );
 		}
 
-		return DEVTB_HTML_Helper::build_element(
-			'p',
-			$attributes,
-			wp_kses_post( $component->content )
-		);
+		$content = wp_kses_post( $component->content );
+		$tag = preg_match( '/<(?:address|article|aside|blockquote|div|dl|figure|footer|h[1-6]|header|hr|main|nav|ol|p|pre|section|table|ul)\b/i', $content )
+			? 'div'
+			: 'p';
+		return DEVTB_HTML_Helper::build_element( $tag, $attributes, $content );
 	}
 
 	/**
@@ -516,6 +516,22 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 		}
 
 		return DEVTB_HTML_Helper::build_element( $tag, $attributes, $inner_html );
+	}
+
+	/**
+	 * Render a direct video file or link to the hosted player.
+	 */
+	private function convert_video( DEVTB_Component $component ): string {
+		$url = esc_url(
+			$component->get_attribute( 'src' ) ?: $component->get_attribute( 'url', '' )
+		);
+		if ( $url === '' ) {
+			return $this->convert_generic( $component );
+		}
+		if ( DEVTB_HTML_Helper::video_provider( $url ) !== '' ) {
+			return '<p><a href="' . $url . '">Watch video</a></p>';
+		}
+		return '<div class="ratio ratio-16x9"><video controls src="' . $url . '"></video></div>';
 	}
 
 	/**

@@ -198,6 +198,9 @@ annotated — never silently dropped.
 # JSON-native transform (recommended for JSON-based frameworks)
 ./devtb transform elementor bootstrap input.json -o output.html
 
+# Convert a Divi Builder portability export to native WordPress blocks
+./devtb transform divi-5 gutenberg divi-export.json -o blocks.html
+
 # fan out to every framework at once (per-target fidelity table)
 ./devtb transform-all divi input.html
 
@@ -207,6 +210,11 @@ annotated — never silently dropped.
 # Analyze content without converting
 ./devtb analyze elementor input.json
 ```
+
+Use `divi` for Divi 4 and `divi-5` for Divi 5. Both accept native page and library
+JSON exports as well as raw builder markup. A library export becomes one output
+document with its layouts in export order. Contact form labels and submit copy
+carry over as text for rebuilding the form on the destination.
 
 ### From Python
 

@@ -1,0 +1,20 @@
+{
+  "context": "et_builder_layouts",
+  "data": {
+    "45": {
+      "post_content": "<!-- wp:divi/placeholder --><!-- wp:divi/section --><!-- wp:divi/row --><!-- wp:divi/column --><!-- wp:divi/group --><!-- wp:divi/group --><!-- wp:divi/heading {\"title\": {\"innerContent\": {\"desktop\": {\"value\": \"Divi Five Heading\"}}, \"decoration\": {\"font\": {\"font\": {\"desktop\": {\"value\": {\"headingLevel\": \"h3\"}}}}}}, \"builderVersion\": \"5.17.0\"} /--><!-- /wp:divi/group --><!-- wp:divi/text {\"content\": {\"innerContent\": {\"desktop\": {\"value\": \"<p>Content after the nested group.</p>\"}}}, \"builderVersion\": \"5.17.0\"} /--><!-- /wp:divi/group --><!-- wp:divi/button {\"button\": {\"innerContent\": {\"desktop\": {\"value\": {\"text\": \"$variable({\\\"type\\\":\\\"content\\\",\\\"value\\\":{\\\"name\\\":\\\"gvid-button\\\",\\\"settings\\\":{}}})$\", \"url\": \"/original-link/\"}}}}, \"builderVersion\": \"5.17.0\"} /--><!-- wp:divi/image {\"image\": {\"innerContent\": {\"desktop\": {\"value\": {\"src\": \"https://example.test/divi-five.png\", \"alt\": \"Divi Five image\"}}}}, \"builderVersion\": \"5.17.0\"} /--><!-- wp:divi/contact-form {\"button\":{\"innerContent\":{\"desktop\":{\"value\":{\"text\":\"Send Divi Five note\"}}}}} --><!-- wp:divi/contact-field {\"fieldItem\":{\"innerContent\":{\"desktop\":{\"value\":\"Divi Five email\"}}}} /--><!-- /wp:divi/contact-form --><!-- wp:divi/blurb {\"title\":{\"innerContent\":{\"desktop\":{\"value\":{\"text\":\"Divi Five feature\"}}}},\"content\":{\"innerContent\":{\"desktop\":{\"value\":\"Divi Five description\"}}}} /--><!-- wp:divi/video {\"video\":{\"innerContent\":{\"desktop\":{\"value\":{\"src\":\"https://www.youtube.com/watch?v=UTl3rHGhFeA\"}}}}} /--><!-- /wp:divi/column --><!-- /wp:divi/row --><!-- /wp:divi/section --><!-- /wp:divi/placeholder -->"
+    },
+    "91": {
+      "post_content": "<!-- wp:divi/placeholder --><!-- wp:divi/section --><!-- wp:divi/text {\"content\": {\"innerContent\": {\"desktop\": {\"value\": \"<p>Second library layout.</p>\"}}}, \"builderVersion\": \"5.17.0\"} /--><!-- /wp:divi/section --><!-- /wp:divi/placeholder -->"
+    }
+  },
+  "global_variables": [
+    {
+      "id": "gvid-button",
+      "type": "strings",
+      "status": "active",
+      "value": "Resolved Divi button"
+    }
+  ],
+  "images": []
+}

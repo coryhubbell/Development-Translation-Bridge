@@ -304,3 +304,64 @@ echo $translator->translate(file_get_contents('{fixture}'), '{source}', '{target
             assert output.count("<!-- wp:heading") == len(expected)
             document = GutenbergParser().parse(output)
             assert [len(root.elements) for root in document.elements] == [0, 2, 2]
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+@pytest.mark.parametrize(
+    "source, filename, expected",
+    [
+        ("divi", "portability-page.json", [
+            "<h2>Divi Four Heading</h2>", "Divi Four paragraph",
+            'href="/original-link/"', 'src="https://example.test/divi-four.png"',
+            'alt="Divi Four image"', "Divi Four email", "Send Divi Four note",
+        ]),
+        ("divi-5", "portability-library.json", [
+            "Divi Five Heading</h3>", "Content after the nested group.",
+            "Resolved Divi button", 'href="/original-link/"',
+            'src="https://example.test/divi-five.png"', 'alt="Divi Five image"',
+            "Divi Five email", "Send Divi Five note", "Second library layout.",
+            "Divi Five feature", "Divi Five description",
+        ]),
+    ],
+)
+def test_divi_portability_converts_native_content(source, filename, expected, target, tmp_path):
+    from smoke_lib import find_unbalanced_delimiters
+
+    fixture = REPO_ROOT / "tests/fixtures/divi" / filename
+    output_file = tmp_path / f"{target}.html"
+    subprocess.run(
+        [sys.executable, "-m", "translation_bridge.cli", "transform",
+         source, target, str(fixture), "-o", str(output_file)],
+        cwd=REPO_ROOT, capture_output=True, text=True, check=True,
+    )
+    php_source = php_prologue() + rf"""
+$translator = new DEVTB\TranslationBridge\Core\DEVTB_Translator();
+echo $translator->translate(file_get_contents('{fixture}'), '{source}', '{target}');
+"""
+    php_output = strip_php_banner(
+        run_php_harness(php_source, f"_{source}_{target}_portability_harness.php")
+    )
+    for output in (output_file.read_text(), php_output):
+        assert "[et_pb_" not in output
+        assert "$variable(" not in output
+        assert "<form" not in output
+        assert "Divi contact form requires manual setup." in output
+        assert all(output.count(value) == 1 for value in expected)
+        if source == "divi-5":
+            assert "https://www.youtube.com/watch?v=UTl3rHGhFeA" in output
+        if target == "gutenberg":
+            assert "<!-- wp:" in output
+            assert not find_unbalanced_delimiters(output)
+            if source == "divi-5":
+                assert 'is-provider-youtube wp-block-embed-youtube"' in output
+        else:
+            assert not re.search(r"<p[^>]*>\s*<(?:p|h[1-6])\b", output)
+
+
+def test_divi_portability_rejects_invalid_export():
+    from translation_bridge.parsers.divi import DiviParser
+
+    with pytest.raises(ValueError, match="page or library layout"):
+        DiviParser().parse('{"context":"et_theme_builder","data":{}}')
+    with pytest.raises(ValueError, match="no layouts"):
+        DiviParser().parse('{"context":"et_builder","data":[]}')

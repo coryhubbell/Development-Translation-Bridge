@@ -427,7 +427,7 @@ class GutenbergConverter:
             "providerNameSlug": provider,
         } if url else {}
         html = (
-            f'<figure class="wp-block-embed is-type-video is-provider-{provider}">'
+            f'<figure class="wp-block-embed is-type-video is-provider-{provider} wp-block-embed-{provider}">'
             f'<div class="wp-block-embed__wrapper">\n{escape(str(url))}\n</div></figure>'
         )
         block_name = "core/embed" if url else "core/video"

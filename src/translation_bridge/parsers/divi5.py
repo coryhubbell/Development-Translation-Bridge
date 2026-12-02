@@ -16,6 +16,11 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Union
 
 from translation_bridge.parsers.blocks import parse_block_markup, strip_tags
+from translation_bridge.parsers.divi_portability import (
+    read_divi_layout,
+    render_contact_form,
+    resolve_divi_variables,
+)
 from translation_bridge.parsers.universal import (
     UniversalDocument,
     UniversalElement,
@@ -57,7 +62,6 @@ _WIDGET_TYPES = {
     "progress": "progress",
     "social-media": "social-icons",
     "cta": "call-to-action",
-    "contact-form": "form",
     "menu": "nav",
     "icon": "icon",
     "map": "google_maps",
@@ -65,16 +69,27 @@ _WIDGET_TYPES = {
 }
 
 
-def _desktop_value(wrapper: Any) -> str:
-    """Resolve a DIVI 5 responsive wrapper to its desktop default value."""
+def _desktop_value(wrapper: Any) -> Any:
+    """Resolve a Divi 5 responsive wrapper without stringifying structured values."""
     if isinstance(wrapper, dict):
         desktop = wrapper.get("desktop")
         if isinstance(desktop, dict) and "value" in desktop:
-            return str(desktop["value"])
-        if "value" in wrapper:
-            return str(wrapper["value"])
-        return ""
-    return str(wrapper) if wrapper is not None else ""
+            return desktop["value"]
+        return wrapper.get("value", "")
+    return "" if wrapper is None else wrapper
+
+
+def _native_value(attrs: dict, *path: str) -> Any:
+    wrapper = attrs
+    for key in path:
+        if not isinstance(wrapper, dict):
+            return ""
+        wrapper = wrapper.get(key)
+    return _desktop_value(wrapper)
+
+
+def _text(value: Any) -> str:
+    return value if isinstance(value, str) else ""
 
 
 @ParserRegistry.register(
@@ -82,7 +97,7 @@ def _desktop_value(wrapper: Any) -> str:
     framework="divi5",
     description="DIVI 5 wp:divi/* block-markup parser (verified format)",
     version="4.10.0",
-    file_extensions=[".html", ".txt"],
+    file_extensions=[".html", ".txt", ".json"],
 )
 class Divi5Parser:
     """Parse DIVI 5 block markup into a UniversalDocument."""
@@ -92,31 +107,53 @@ class Divi5Parser:
             return self.parse(handle.read())
 
     def parse(self, content: Union[str, List[str]]) -> UniversalDocument:
-        if isinstance(content, list):
-            content = "\n".join(content)
-        if not isinstance(content, str) or not content.strip():
+        content, variables = read_divi_layout(content)
+        if not content.strip():
             return UniversalDocument()
 
         blocks = parse_block_markup(content)
         roots = [
             el
             for block in blocks
-            if (el := self._parse_block(block, False))
+            if (el := self._parse_block(block, False, variables))
         ]
         return UniversalDocument(elements=roots, meta={"source_framework": "divi5"})
 
-    def _parse_block(self, block: Dict[str, Any], is_inner: bool) -> Optional[UniversalElement]:
+    def _parse_block(
+        self, block: Dict[str, Any], is_inner: bool, variables: dict[str, str]
+    ) -> Optional[UniversalElement]:
         name = block.get("blockName") or ""
         if not name.startswith("divi/"):
             # Recurse defensively through non-divi wrappers.
             for inner in block.get("innerBlocks", []):
-                element = self._parse_block(inner, is_inner)
+                element = self._parse_block(inner, is_inner, variables)
                 if element:
                     return element
             return None
 
         local = name[len("divi/") :]
         attrs = block.get("attrs") if isinstance(block.get("attrs"), dict) else {}
+        if variables:
+            attrs = resolve_divi_variables(attrs, variables)
+        if local == "contact-form":
+            labels = []
+            for child in block.get("innerBlocks", []):
+                if child.get("blockName") != "divi/contact-field":
+                    continue
+                field = child.get("attrs") or {}
+                label = _native_value(field, "fieldItem", "innerContent") or _native_value(
+                    field, "fieldItem", "advanced", "id"
+                )
+                label = _text(resolve_divi_variables(label, variables))
+                if label:
+                    labels.append(label)
+            button = _native_value(attrs, "button", "innerContent")
+            submit = _text(button.get("text")) if isinstance(button, dict) else ""
+            return UniversalElement(
+                id="", el_type="widget", widget_type="html", is_inner=is_inner,
+                settings={"html": render_contact_form(labels, submit)},
+            )
+
         content_group = attrs.get("content") if isinstance(attrs.get("content"), dict) else {}
         # Legacy proxy shape fallback: module.content.
         if not content_group:
@@ -139,13 +176,13 @@ class Divi5Parser:
                 id="",
                 el_type="widget",
                 widget_type=widget_type,
-                settings=self._widget_settings(local, widget_type, content_group, block),
+                settings=self._widget_settings(widget_type, content_group, attrs, block),
                 is_inner=is_inner,
                 responsive=responsive,
             )
 
         for inner in block.get("innerBlocks", []):
-            child = self._parse_block(inner, True)
+            child = self._parse_block(inner, True, variables)
             if child:
                 element.elements.append(child)
 
@@ -160,33 +197,59 @@ class Divi5Parser:
         return {"fields": fields} if fields else None
 
     def _widget_settings(
-        self, local: str, widget_type: str, content_group: Dict[str, Any], block: Dict[str, Any]
+        self, widget_type: str, content_group: Dict[str, Any], attrs: dict, block: dict
     ) -> Dict[str, Any]:
         out: Dict[str, Any] = {}
 
         if widget_type == "heading":
-            out["title"] = _desktop_value(content_group.get("text", content_group.get("title", "")))
-            level = _desktop_value(content_group.get("level", content_group.get("tag", "h2")))
-            out["header_size"] = level if level.startswith("h") else "h2"
+            native_title = _native_value(attrs, "title", "innerContent")
+            out["title"] = _text(
+                native_title or _desktop_value(content_group.get("text", content_group.get("title")))
+            )
+            font = _native_value(attrs, "title", "decoration", "font", "font")
+            native_level = font.get("headingLevel") if isinstance(font, dict) else ""
+            level = _text(native_level or _desktop_value(content_group.get("level", content_group.get("tag"))))
+            out["header_size"] = level if level in ("h1", "h2", "h3", "h4", "h5", "h6") else "h2"
         elif widget_type == "text-editor":
-            text = _desktop_value(content_group.get("innerContent", ""))
+            text = _text(_desktop_value(content_group.get("innerContent")))
             out["editor"] = text or strip_tags(block.get("innerHTML", ""))
         elif widget_type == "button":
-            out["text"] = _desktop_value(content_group.get("text", ""))
-            url = _desktop_value(content_group.get("url", ""))
+            native = _native_value(attrs, "button", "innerContent")
+            native = native if isinstance(native, dict) else {}
+            out["text"] = _text(native.get("text") or _desktop_value(content_group.get("text")))
+            url = _text(native.get("url") or _desktop_value(content_group.get("url")))
+            new_window = native.get("urlNewWindow") or _desktop_value(content_group.get("urlNewWindow"))
             if url:
                 out["link"] = {"url": url}
-                if content_group.get("urlNewWindow"):
+                if new_window in (True, "on", "_blank"):
                     out["link"]["is_external"] = "on"
         elif widget_type == "image":
-            out["image"] = {"url": _desktop_value(content_group.get("src", ""))}
-            alt = _desktop_value(content_group.get("alt", ""))
+            native = _native_value(attrs, "image", "innerContent")
+            native = native if isinstance(native, dict) else {}
+            out["image"] = {
+                "url": _text(native.get("src") or _desktop_value(content_group.get("src")))
+            }
+            alt = _text(native.get("alt") or _desktop_value(content_group.get("alt")))
             if alt:
                 out["image"]["alt"] = alt
+        elif widget_type == "icon-box":
+            title = _native_value(attrs, "title", "innerContent")
+            out["title_text"] = _text(title.get("text") if isinstance(title, dict) else title)
+            out["description_text"] = _text(
+                _desktop_value(content_group.get("innerContent", content_group.get("text")))
+            )
+        elif widget_type == "video":
+            video = _native_value(attrs, "video", "innerContent")
+            out["youtube_url"] = _text(
+                (video.get("src") if isinstance(video, dict) else "")
+                or _desktop_value(content_group.get("src"))
+            )
         elif widget_type == "html":
-            out["html"] = _desktop_value(content_group.get("code", content_group.get("html", "")))
+            out["html"] = _text(_desktop_value(
+                content_group.get("code", content_group.get("html", content_group.get("innerContent")))
+            ))
         else:
-            text = _desktop_value(content_group.get("text", ""))
+            text = _text(_desktop_value(content_group.get("text")))
             if text:
                 out["text"] = text
 
