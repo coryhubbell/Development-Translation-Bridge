@@ -42,7 +42,7 @@ def test_native_elementor_kit_creates_wordpress_import(tmp_path, monkeypatch):
         assert '"className":"devtb-el-default-h2 devtb-el-class-e-gc-bridge-title"' in markup
         assert 'class="wp-block-heading devtb-el-default-h2 devtb-el-class-e-gc-bridge-title"' in markup
         assert "color: var(--devtb-el-e-gv-bridge-ink)" in markup
-        assert "font-size: var(--devtb-el-e-gv-bridge-scale)" in markup
+        assert "font-family: var(--devtb-el-e-gv-bridge-type)" in markup
         assert "font-weight: 700" in markup and "@media (max-width: 767px)" in markup
     with ZipFile(output / package["block_theme"]) as archive:
         assert "translation-bridge-migration/theme.json" in archive.namelist()
@@ -55,7 +55,7 @@ def test_native_elementor_kit_creates_offline_bootstrap(tmp_path, monkeypatch):
         archive.extractall(directory)
     site = load_elementor_kit(directory)
     assert site is not None
-    image = tmp_path / "media" / "wp-content/uploads/2026/12/bridge-kit-image-1.png"
+    image = tmp_path / "media" / "wp-content/uploads/2026/12/bridge-kit-image-2.png"
     image.parent.mkdir(parents=True)
     image.write_bytes((FIXTURES / "mixed-kit-image.png").read_bytes())
     monkeypatch.setattr(sys, "argv", ["devtb", "transform-site", "elementor-4", "bootstrap", str(directory),
