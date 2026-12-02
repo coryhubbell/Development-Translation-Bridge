@@ -7,8 +7,7 @@ Kadence, Thrive, Bootstrap, plus native support for the ground-up rewrites
 (DIVI 5, Elementor 4 Atomic Editor, Oxygen 6).
 
 [![CI](https://github.com/coryhubbell/Development-Translation-Bridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/coryhubbell/Development-Translation-Bridge/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-5.2.0-blue.svg)](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.2.0)
-[![Status](https://img.shields.io/badge/status-production--ready-success.svg)](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.2.0)
+[![Version](https://img.shields.io/github/v/release/coryhubbell/Development-Translation-Bridge)](https://github.com/coryhubbell/Development-Translation-Bridge/releases/latest)
 [![PHP](https://img.shields.io/badge/PHP-8.1%2B-777BB4.svg)](#requirements)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](#requirements)
 [![License](https://img.shields.io/badge/license-GPL--2.0%2B-green.svg)](LICENSE)
@@ -95,7 +94,7 @@ flowchart TD
 | `divi-5` | DIVI 5.0.0 | Block markup | `<!-- wp:divi/* -->` |
 | `oxygen` | Oxygen 4.8.3 | JSON | Legacy `ct_*` schema |
 | `oxygen-6` | Oxygen 6 | JSON tree, WXR | Native `OxygenElements\\*` nodes |
-| `gutenberg` | WordPress 6.9.0 | Block markup | Canonical core blocks |
+| `gutenberg` | WordPress 7.1.5 verified | Block markup, WXR plus Site Editor theme ZIP in the CLI | Canonical core blocks |
 | `bricks` | Bricks 2.3.5 | JSON | Flat element registry with `parent` ids |
 | `kadence` | Kadence Blocks 3.7.2 | Block markup | `kadence/*` blocks + `core/*` fallthrough |
 | `thrive` | Thrive Architect | TCB HTML, ZIP, WXR | Landing-page and content exports |
@@ -220,7 +219,9 @@ In the theme's Visual Interface, choose **Oxygen 6** for native page JSON or
 Gutenberg or Bootstrap. WPBakery pages remain separate sections in export order
 with supported page CSS and responsive breakpoints. The authenticated REST
 response includes the page manifest and preflight report under `stats.site`.
-Use the standalone CLI to write separate destination files.
+Use the standalone CLI for separate page files, WordPress import packages,
+offline Bootstrap sites, and manifest and preflight reports for the other
+builder site adapters.
 
 ### Package an import for WordPress
 
@@ -940,7 +941,9 @@ v4.3.1 → v4.3.3 notes: [v4.3.3 release](https://github.com/coryhubbell/Develop
 
 | Version | Date | Highlights |
 |---|---|---|
-| [v5.2.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.2.0) **(latest)** | 2026-12-02 | Mixed Elementor preservation and native Divi 4 and Divi 5 exports |
+| [v5.4.0](RELEASE_NOTES_V5.4.0.md) | | WordPress import and offline Bootstrap packages, plus native Oxygen 6 and WPBakery theme intake |
+| [v5.3.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.3.0) | 2026-12-02 | Native site export adapters with site manifests and preflight |
+| [v5.2.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.2.0) | 2026-12-02 | Mixed Elementor preservation and native Divi 4 and Divi 5 exports |
 | [v5.1.1](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.1.1) | 2026-12-02 | Admin dependency remediation and package verification on WordPress 7.1.5 |
 | [v5.1.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.1.0) | 2026-07-04 | `transform-all` fan-out with per-target fidelity; translate/translate-all removed on schedule |
 | [v5.0.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.0.0) | 2026-07-04 | RFC 5.0 complete — one schema, two conforming runtimes; v3 mapping engine removed (breaking); migration guide in release notes |

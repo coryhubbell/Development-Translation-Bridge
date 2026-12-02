@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 [GitHub Releases](https://github.com/coryhubbell/Development-Translation-Bridge/releases).
 
-## [Unreleased]
+## [5.4.0]
 
 ### Added
 
