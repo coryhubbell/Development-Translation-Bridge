@@ -22,6 +22,8 @@ const siteFileTypes: Partial<Record<Framework, string[]>> = {
   bricks: ['.json', '.zip'],
   kadence: ['.html', '.txt', '.json', '.zip'],
   'beaver-builder': ['.xml', '.dat', '.json', '.zip'],
+  avada: ['.xml', '.txt', '.html', '.zip'],
+  thrive: ['.zip', '.xml', '.html', '.htm'],
 };
 
 function SideBySideEditor() {

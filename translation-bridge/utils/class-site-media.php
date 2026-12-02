@@ -75,7 +75,7 @@ final class DEVTB_Site_Media {
 		}
 	}
 
-	private function localized( $raw, string $base ): string {
+	public function localized( $raw, string $base = '' ): string {
 		if ( ! is_string( $raw ) ) {
 			return '';
 		}

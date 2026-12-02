@@ -38,7 +38,7 @@ class DEVTB_WPBakery_WXR_Parser {
 				continue;
 			}
 			$scope = 'devtb-wpb-' . substr( hash( 'sha256', $item['url'] . ':' . $item['id'] . ':' . $index ), 0, 12 );
-			$nodes = self::tokenize( $item['content'] );
+			$nodes = DEVTB_Shortcode_Helper::tokenize( $item['content'] );
 			$hooks = $style_sources = $rebuild = [];
 			$children = $this->components( $nodes, $scope, $media, $hooks, $style_sources, $rebuild );
 			if ( ! $children ) {
@@ -78,53 +78,6 @@ class DEVTB_WPBakery_WXR_Parser {
 				'preflight' => [ 'schema_version' => 1, 'pages' => $preflight ],
 			],
 		];
-	}
-
-	/** Tokenize nested shortcodes and keep unwrapped HTML in document order. */
-	private static function tokenize( string $content ): array {
-		$pattern = <<<'REGEX'
-~(?<!\[)\[(?<close>/)?(?<tag>[a-z][\w-]*)(?<attrs>(?:\s+(?:[^\]"']|"[^"]*"|'[^']*')*?)?)(?<self>/)?\](?!\])~i
-REGEX;
-		preg_match_all( $pattern, $content, $tokens, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL );
-		$closing = [];
-		foreach ( $tokens as $token ) {
-			$tag = strtolower( $token['tag'][0] );
-			if ( $token['close'][0] ) {
-				$closing[ $tag ] = ( $closing[ $tag ] ?? 0 ) + 1;
-			}
-		}
-		$root = (object) [ 'tag' => '', 'children' => [] ];
-		$stack = [ $root ];
-		$cursor = 0;
-		foreach ( $tokens as $token ) {
-			[ $raw, $offset ] = $token[0];
-			$tag = strtolower( $token['tag'][0] );
-			self::append_text( $stack[ count( $stack ) - 1 ], substr( $content, $cursor, $offset - $cursor ) );
-			$cursor = $offset + strlen( $raw );
-			if ( $token['close'][0] ) {
-				--$closing[ $tag ];
-				for ( $i = count( $stack ) - 1; $i > 0; --$i ) {
-					if ( $stack[ $i ]->tag === $tag ) {
-						array_splice( $stack, $i );
-						break;
-					}
-				}
-				continue;
-			}
-			$node = (object) [ 'tag' => $tag, 'attrs' => DEVTB_Shortcode_Helper::parse_attributes( $token['attrs'][0] ?? '' ), 'children' => [] ];
-			$stack[ count( $stack ) - 1 ]->children[] = $node;
-			if ( ! $token['self'][0] && ( $closing[ $tag ] ?? 0 ) > 0 ) {
-				$stack[] = $node;
-			}
-		}
-		self::append_text( $stack[ count( $stack ) - 1 ], substr( $content, $cursor ) );
-		return $root->children;
-	}
-
-	private static function append_text( \stdClass $parent, string $content ): void {
-		if ( trim( $content ) !== '' ) {
-			$parent->children[] = (object) [ 'tag' => '', 'content' => trim( $content ) ];
-		}
 	}
 
 	/** Normalize the portable subset and keep builder-only features visible. */

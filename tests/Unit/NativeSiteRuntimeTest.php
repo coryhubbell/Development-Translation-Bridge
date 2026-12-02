@@ -42,6 +42,85 @@ class NativeSiteRuntimeTest extends TestCase {
 	}
 
 	#[DataProvider( 'targets' )]
+	public function testAvadaWxrRoutesLibraryAndNestedContent( string $target ): void {
+		$xml = <<<'XML'
+<rss xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel><wp:wxr_version>1.2</wp:wxr_version><wp:base_blog_url>https://example.test/hosting</wp:base_blog_url>
+<item><title>Home</title><link>https://example.test/hosting/</link><wp:post_id>10</wp:post_id><wp:post_type>page</wp:post_type>
+<content:encoded><![CDATA[[fusion_builder_container][fusion_builder_row][fusion_builder_column type="1_2"]
+[fusion_title size="2"]Welcome[/fusion_title][fusion_text]<p><a href="https://example.test/hosting/hosting/">Guide</a></p>[/fusion_text]
+[fusion_builder_row_inner][fusion_builder_column_inner type="1_1"][fusion_imageframe image_id="42"][/fusion_imageframe][/fusion_builder_column_inner][/fusion_builder_row_inner]
+[/fusion_builder_column][fusion_builder_column type="1_2"][fusion_accordion][fusion_toggle title="Details"]Read this[/fusion_toggle][/fusion_accordion][/fusion_builder_column]
+[/fusion_builder_row][/fusion_builder_container]]]></content:encoded></item>
+<item><title>Hosting</title><link>https://example.test/hosting/hosting/</link><wp:post_id>11</wp:post_id><wp:post_type>page</wp:post_type>
+<content:encoded><![CDATA[[fusion_title]Hosting guide[/fusion_title][fusion_code]W2NvbnRhY3QtZm9ybS03XQ==[/fusion_code]]]></content:encoded></item>
+<item><title>Navigation</title><wp:post_id>21</wp:post_id><wp:post_type>fusion_tb_section</wp:post_type>
+<category domain="fusion_tb_category" nicename="header">Header</category>
+<content:encoded><![CDATA[[fusion_text]Library header[/fusion_text]]]></content:encoded></item>
+<item><title>Default Layout</title><wp:post_id>22</wp:post_id><wp:post_type>fusion_tb_layout</wp:post_type>
+<content:encoded><![CDATA[{"conditions":["all"],"template_terms":{"header":21}}]]></content:encoded></item>
+<item><wp:post_type>attachment</wp:post_type><wp:post_id>42</wp:post_id>
+<wp:attachment_url>https://example.test/avada.png</wp:attachment_url><wp:postmeta>
+<wp:meta_key>_wp_attachment_image_alt</wp:meta_key><wp:meta_value>Library image</wp:meta_value></wp:postmeta></item>
+</channel></rss>
+XML;
+		$translator = new DEVTB_Translator();
+		$output = $translator->translate( $xml, 'avada', $target );
+		$this->assertIsString( $output );
+		$this->assertStringContainsString( 'src="https://example.test/avada.png" alt="Library image"', $output );
+		$this->assertStringContainsString( '<summary>Details</summary>', $output );
+		$this->assertStringNotContainsString( '[contact-form-7]', $output );
+		$site = $translator->get_stats()['site'];
+		$this->assertSame( [ '/', '/hosting/', '/templates/header/navigation/' ], array_column( $site['manifest']['pages'], 'route' ) );
+		$this->assertSame( [ 'type' => 'header' ], $site['preflight']['pages'][2]['placement'] );
+		$this->assertSame( [ 'header' => 21 ], $site['manifest']['template_assignments'][0]['template_terms'] );
+		$this->assertContains( 'contact-form-7', array_column( $site['preflight']['pages'][1]['rebuild'], 'type' ) );
+		foreach ( $site['preflight']['pages'] as $page ) {
+			$this->assertSame( [], (array) $page['shortfalls'] );
+		}
+		if ( $target === 'bootstrap' ) {
+			$this->assertStringContainsString( 'href="#' . $site['manifest']['pages'][1]['anchor'] . '"', $output );
+			$this->assertStringContainsString( 'col-12 col-lg-6', $output );
+		}
+	}
+
+	#[DataProvider( 'targets' )]
+	public function testThrivePackagePreservesMediaSectionsAndLightbox( string $target ): void {
+		$id = 'c4ca4238a0b923820dcc509a6f75849b';
+		$png = base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z1z8AAAAASUVORK5CYII=' );
+		$config = [
+			'post_title' => 'Migration kit', 'tve_version' => '3.9.3', 'tve_landing_page' => 'test-kit',
+			'tve_custom_css' => 'p { color: red; }', 'image_map' => [ $id => 'photo' ],
+			'sections' => [ 'header' => [ 'meta_input' => [ 'tve_updated_post' => '<p>Header café</p>' ] ] ],
+			'lightbox' => [ '101' => [ 'post_title' => 'Welcome dialog' ] ],
+		];
+		$html = '<div class="tcb-flex-row"><div class="tcb-flex-col" style="--tcb-col-width: 50%">'
+			. '<h1 id="welcome">Start here</h1><img src="{{img=' . $id . '}}" alt="Embedded photo"></div>'
+			. '<div class="tcb-flex-col"><p><a href="#welcome">Jump</a></p>'
+			. '<form><label>Name</label><input placeholder="Your name"></form>'
+			. '<p data-tcb-events="placeholder">[tcb_example] Plain text</p></div></div>';
+		$zip = $this->archive( [
+			'kit/lp.json' => json_encode( $config ), 'kit/lp.html' => $html, 'kit/images/' . $id . '.img_file' => $png,
+			'kit/lightboxes/101.html' => '<h2>Lightbox</h2>',
+		] );
+		$translator = new DEVTB_Translator();
+		$output = $translator->translate( $zip, 'thrive', $target, [ 'site_filename' => 'landing.zip' ] );
+		$this->assertIsString( $output, json_encode( $translator->get_errors() ) );
+		$this->assertStringContainsString( 'src="data:image/png;base64,', $output );
+		$this->assertStringContainsString( 'Header café', $output );
+		$this->assertStringContainsString( 'Your name', $output );
+		$this->assertStringNotContainsString( '<form', $output );
+		$this->assertStringNotContainsString( '[tcb_example]', $output );
+		$site = $translator->get_stats()['site'];
+		$this->assertSame( '3.9.3', $site['manifest']['source']['version'] );
+		$this->assertSame( [ 'landing-page', 'lightbox' ], array_column( $site['manifest']['pages'], 'kind' ) );
+		$this->assertSame( hash( 'sha256', $png ), $site['manifest']['assets'][0]['sha256'] );
+		$this->assertSame( [], (array) $site['preflight']['pages'][0]['shortfalls'] );
+		$this->assertContains( 'lead-form', array_column( $site['preflight']['pages'][0]['rebuild'], 'type' ) );
+		$this->assertContains( 'element-event', array_column( $site['preflight']['pages'][0]['rebuild'], 'type' ) );
+	}
+
+	#[DataProvider( 'targets' )]
 	public function testBeaverDataAndThemerWxrKeepLayoutBoundariesAndPlacement( string $target ): void {
 		$source = [
 			'templates-header.dat' => self::fixture( 'beaver-builder/site/templates-header.dat' ),

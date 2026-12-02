@@ -227,6 +227,8 @@ For a whole site, select the source framework and use **Open site export**.
 - **Bricks** accepts native template JSON, Global Export ZIPs, and bundles with a route CSV.
 - **Kadence** accepts block HTML or text, WordPress pattern JSON, and ZIPs containing these documents.
 - **Beaver Builder** accepts WordPress WXR, Beaver Builder and Beaver Themer DAT or JSON layouts, and ZIPs containing those exports.
+- **Avada** accepts WordPress WXR, saved Builder shortcodes, and ZIPs containing those documents. The report lists Library sections and exported layout assignments.
+- **Thrive Architect** accepts native landing-page and content ZIPs, WordPress WXR, and saved editor HTML. The theme includes supported bundled raster media and reports integrations and styles that need destination setup.
 
 Select Gutenberg or Bootstrap and click **Translate**. The theme produces one
 result with a section per document and a downloadable site report. The report
@@ -236,9 +238,9 @@ within your server's request size limit.
 
 With the authenticated `/devtb/v2/translate` API, send ZIP files as
 `data:application/zip;base64,` followed by their base64 bytes in `content`.
-Send WXR, DAT, builder JSON, or Kadence block markup as text in `content`. Provide
+Send WXR, DAT, builder JSON, or saved builder markup as text in `content`. Provide
 `options.site_filename` to retain the source document name and select the site
-route for raw Kadence markup, flat Bricks JSON, or Beaver layout registries.
+route for raw Kadence markup, flat Bricks JSON, Beaver layout registries, Avada shortcodes, or Thrive HTML.
 Use the original Beaver Themer filename so the theme can identify the layout
 type in default DAT bundles. The report includes Themer placement and
 source-dependent features for setup on the destination. For Divi components, supply

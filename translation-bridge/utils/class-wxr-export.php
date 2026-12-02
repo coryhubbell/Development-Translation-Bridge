@@ -12,7 +12,7 @@ final class DEVTB_WXR_Export {
 		return (bool) preg_match( '/^(?:\xEF\xBB\xBF)?(?:\s++|<!--.*?-->)*<(?:(?:\?xml|rss)\b|!DOCTYPE\b)/is', $content );
 	}
 
-	public static function items( string $xml, array $meta_keys ): array {
+	public static function items( string $xml, array $meta_keys, ?string &$base_url = null ): array {
 		if ( ! class_exists( '\DOMDocument' ) ) {
 			throw new \InvalidArgumentException( 'WordPress export conversion requires the PHP DOM extension.' );
 		}
@@ -30,6 +30,7 @@ final class DEVTB_WXR_Export {
 		}
 		$xpath->registerNamespace( 'wp', $version->namespaceURI );
 		$xpath->registerNamespace( 'content', 'http://purl.org/rss/1.0/modules/content/' );
+		$base_url = $xpath->evaluate( 'string(/rss/channel/wp:base_blog_url)' );
 		$items = [];
 		foreach ( $xpath->query( '/rss/channel/item' ) as $item ) {
 			$meta = $categories = [];

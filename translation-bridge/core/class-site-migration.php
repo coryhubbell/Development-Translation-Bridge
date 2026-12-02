@@ -8,11 +8,13 @@
 namespace DEVTB\TranslationBridge\Core;
 
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
+use DEVTB\TranslationBridge\Parsers\DEVTB_Avada_Site;
 use DEVTB\TranslationBridge\Parsers\DEVTB_Beaver_Site;
 use DEVTB\TranslationBridge\Parsers\DEVTB_Bricks_Site;
 use DEVTB\TranslationBridge\Parsers\DEVTB_Divi_Theme_Site;
 use DEVTB\TranslationBridge\Parsers\DEVTB_Elementor_Kit;
 use DEVTB\TranslationBridge\Parsers\DEVTB_Kadence_Site;
+use DEVTB\TranslationBridge\Parsers\DEVTB_Thrive_Site;
 use DEVTB\TranslationBridge\Utils\DEVTB_Portable_Markup;
 use DEVTB\TranslationBridge\Utils\DEVTB_Site_Archive;
 
@@ -23,6 +25,12 @@ final class DEVTB_Site_Migration {
 
 	public static function read( $content, string $framework, array $options ): ?array {
 		$framework = strtolower( trim( $framework ) );
+		if ( $framework === 'avada' ) {
+			return ( new DEVTB_Avada_Site() )->read( $content, self::source_filename( $options ) );
+		}
+		if ( $framework === 'thrive' ) {
+			return ( new DEVTB_Thrive_Site() )->read( $content, self::source_filename( $options, true ) );
+		}
 		if ( in_array( $framework, [ 'beaver-builder', 'beaverbuilder', 'beaver' ], true ) ) {
 			return ( new DEVTB_Beaver_Site() )->read( $content, self::source_filename( $options ) );
 		}
@@ -57,9 +65,10 @@ final class DEVTB_Site_Migration {
 		return ( new DEVTB_Divi_Theme_Site() )->read( $export, $components );
 	}
 
-	private static function source_filename( array $options ): string {
+	private static function source_filename( array $options, bool $zip_name = false ): string {
 		$filename = self::text( $options['site_filename'] ?? '' );
-		return preg_match( '~^[^/\\\\\x00-\x1f]{1,160}\.(?:json|html|txt|xml|dat)$~iDu', $filename ) ? $filename : '';
+		$extensions = $zip_name ? 'htm|html|xml|zip' : 'json|html|txt|xml|dat';
+		return preg_match( '~^[^/\\\\\x00-\x1f]{1,160}\.(?:' . $extensions . ')$~iDu', $filename ) ? $filename : '';
 	}
 
 	private static function read_bricks_or_kadence( $content, string $framework, string $filename ): ?array {
