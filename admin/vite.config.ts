@@ -41,8 +41,8 @@ export default defineConfig(({ mode }) => {
           assetFileNames: 'assets/[name].[hash].[ext]',
         },
       },
-      // Generate source maps for debugging
-      sourcemap: true,
+      // Keep debug maps in build artifacts without asking the browser to load them.
+      sourcemap: 'hidden',
       // Optimize chunk size
       chunkSizeWarningLimit: 1000,
     },

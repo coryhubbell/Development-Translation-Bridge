@@ -981,6 +981,7 @@ v4.3.1 → v4.3.3 notes: [v4.3.3 release](https://github.com/coryhubbell/Develop
 
 | Version | Date | Highlights |
 |---|---|---|
+| [v5.5.0](RELEASE_NOTES_V5.5.0.md) | | Native Elementor and Divi site packages, WordPress media localization, and block navigation ID remapping |
 | [v5.4.0](RELEASE_NOTES_V5.4.0.md) | | WordPress import and offline Bootstrap packages, plus native Oxygen 6 and WPBakery theme intake |
 | [v5.3.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.3.0) | 2026-12-02 | Native site export adapters with site manifests and preflight |
 | [v5.2.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.2.0) | 2026-12-02 | Mixed Elementor preservation and native Divi 4 and Divi 5 exports |
