@@ -4,9 +4,9 @@ Theme URI: https://github.com/coryhubbell/development-translation-bridge
 Author: Cory Hubbell
 Author URI: https://github.com/coryhubbell
 Description: DevelopmentTranslation Bridge - Universal WordPress page builder translation across 14 frameworks. Converts content between Bootstrap, DIVI, DIVI 5, Elementor, Elementor 4 Atomic, Avada Fusion, Bricks, WPBakery, Beaver Builder, Gutenberg, Oxygen, Oxygen 6, Kadence, and Thrive Architect. Includes the Translation Bridge architecture, AI-Ready annotations (--ai-ready flag), and a REST API + CLI for programmatic use.
-Version: 5.1.0
+Version: 5.1.1
 Requires at least: 5.8
-Tested up to: 6.9
+Tested up to: 7.1
 Requires PHP: 8.1
 License: GPL v2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -54,7 +54,7 @@ This theme is optimized for developers who work with multiple page builders and 
 /*
 ╔════════════════════════════════════════════════════════════════════════════╗
 ║                 DEVELOPMENTTRANSLATION BRIDGE THEME STYLES                 ║
-║                      Translation Bridge System v5.1.0                      ║
+║                      Translation Bridge System v5.1.1                      ║
 ╚════════════════════════════════════════════════════════════════════════════╝
 
 This theme is primarily a framework translation system. The visual styles are

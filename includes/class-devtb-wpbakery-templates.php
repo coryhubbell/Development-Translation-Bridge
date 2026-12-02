@@ -6,7 +6,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage WPBakery
- * @version    5.1.0
+ * @version    5.1.1
  */
 
 class DEVTB_WPBakery_Templates {
