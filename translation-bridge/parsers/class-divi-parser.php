@@ -90,9 +90,7 @@ class DEVTB_DIVI_Parser implements DEVTB_Parser_Interface {
 	 * @return DEVTB_Component[] Array of parsed components.
 	 */
 	public function parse( $content ): array {
-		if ( is_array( $content ) ) {
-			$content = implode( "\n", $content );
-		}
+		$content = self::unwrap_portability_export( $content );
 
 		if ( ! is_string( $content ) || empty( $content ) ) {
 			return [];
@@ -243,7 +241,34 @@ class DEVTB_DIVI_Parser implements DEVTB_Parser_Interface {
 
 		// Extract content
 		$content = $module['content'] ?? '';
-		$content = do_shortcode( $content ); // Process nested shortcodes
+		$children = $module['children'] ?? [];
+		if ( $module_type === 'contact_form' ) {
+			$fields = DEVTB_Shortcode_Helper::extract_by_tag( $content, 'et_pb_contact_field' );
+			$labels = [];
+			foreach ( $fields as $field ) {
+				$attrs = $field['attributes'];
+				$label = ( $attrs['field_title'] ?? '' ) ?: ( $attrs['field_id'] ?? '' );
+				if ( $label !== '' ) {
+					$labels[] = $label;
+				}
+			}
+			$universal_type = 'html';
+			$content = self::render_contact_form(
+				$labels,
+				$module['attributes']['submit_button_text'] ?? '',
+				$module['attributes']['title'] ?? ''
+			);
+			$children = [];
+		} else {
+			$content = do_shortcode( $content ); // Process nested shortcodes
+		}
+		if ( $universal_type === 'heading' ) {
+			$content = (string) ( $module['attributes']['title'] ?? strip_tags( $content ) );
+			$attributes['level'] = $module['attributes']['heading_level'] ?? 'h2';
+		}
+		if ( $universal_type === 'button' && ( $module['attributes']['url_new_window'] ?? '' ) === 'on' ) {
+			$attributes['target'] = '_blank';
+		}
 
 		$component = new DEVTB_Component([
 			'type'       => $universal_type,
@@ -259,12 +284,10 @@ class DEVTB_DIVI_Parser implements DEVTB_Parser_Interface {
 		]);
 
 		// Parse nested modules (for accordion, tabs, etc.)
-		if ( ! empty( $module['children'] ) ) {
-			foreach ( $module['children'] as $child ) {
-				$child_component = $this->parse_module( $child );
-				if ( $child_component ) {
-					$component->add_child( $child_component );
-				}
+		foreach ( $children as $child ) {
+			$child_component = $this->parse_module( $child );
+			if ( $child_component ) {
+				$component->add_child( $child_component );
 			}
 		}
 
@@ -280,6 +303,7 @@ class DEVTB_DIVI_Parser implements DEVTB_Parser_Interface {
 	private function map_module_type( string $divi_type ): string {
 		$type_map = [
 			'text'              => 'text',
+			'heading'           => 'heading',
 			'image'             => 'image',
 			'button'            => 'button',
 			'blurb'             => 'card',
@@ -292,7 +316,6 @@ class DEVTB_DIVI_Parser implements DEVTB_Parser_Interface {
 			'gallery'           => 'gallery',
 			'map'               => 'map',
 			'divider'           => 'divider',
-			'contact_form'      => 'form',
 			'testimonial'       => 'testimonial',
 			'team_member'       => 'team-member',
 			'pricing_tables'    => 'pricing-table',
@@ -308,6 +331,23 @@ class DEVTB_DIVI_Parser implements DEVTB_Parser_Interface {
 		];
 
 		return $type_map[ $divi_type ] ?? 'unknown';
+	}
+
+	/**
+	 * Preserve form copy for manual setup on the destination.
+	 */
+	public static function render_contact_form( array $labels, string $submit, string $title = '' ): string {
+		$content = '<p>Divi contact form requires manual setup.</p>';
+		if ( $title !== '' ) {
+			$content .= '<p>' . esc_html( $title ) . '</p>';
+		}
+		if ( $labels !== [] ) {
+			$content .= '<ul><li>' . implode( '</li><li>', array_map( 'esc_html', $labels ) ) . '</li></ul>';
+		}
+		if ( $submit !== '' ) {
+			$content .= '<p>Submit button: ' . esc_html( $submit ) . '</p>';
+		}
+		return $content;
 	}
 
 	/**
@@ -430,20 +470,66 @@ class DEVTB_DIVI_Parser implements DEVTB_Parser_Interface {
 	}
 
 	/**
+	 * Read markup from a Divi portability export or raw post content.
+	 *
+	 * @param string|array $content Layout data.
+	 * @param array|null  $variables Optional destination for static export variables.
+	 * @return string Raw markup, or an empty string for malformed exports.
+	 */
+	public static function unwrap_portability_export( $content, ?array &$variables = null ): string {
+		if ( is_array( $content ) ) {
+			return implode( "\n", array_filter( $content, 'is_string' ) );
+		}
+		if ( ! is_string( $content ) ) {
+			return '';
+		}
+
+		$candidate = ltrim( $content );
+		if ( str_starts_with( $candidate, "\xEF\xBB\xBF" ) ) {
+			$candidate = ltrim( substr( $candidate, 3 ) );
+		}
+		if ( ! str_starts_with( $candidate, '{' ) ) {
+			return $content;
+		}
+
+		$export = json_decode( $candidate, true );
+		if ( ! in_array( $export['context'] ?? '', [ 'et_builder', 'et_builder_layouts' ], true ) ||
+			! is_array( $export['data'] ?? null ) || $export['data'] === [] ) {
+			return '';
+		}
+
+		$layouts = [];
+		foreach ( $export['data'] as $record ) {
+			$layout = is_array( $record ) ? ( $record['post_content'] ?? null ) : $record;
+			if ( ! is_string( $layout ) || trim( $layout ) === '' ) {
+				return '';
+			}
+			$layouts[] = $layout;
+		}
+		if ( $variables !== null && is_array( $export['global_variables'] ?? null ) ) {
+			foreach ( $export['global_variables'] as $entry ) {
+				if ( is_array( $entry ) && ( $entry['status'] ?? 'active' ) === 'active' &&
+					( $entry['type'] ?? '' ) === 'strings' && is_string( $entry['id'] ?? null ) &&
+					is_string( $entry['value'] ?? null ) ) {
+					$variables[ $entry['id'] ] = $entry['value'];
+				}
+			}
+		}
+		return implode( "\n", $layouts );
+	}
+
+	/**
 	 * Detect DIVI 5 ("block-based engine") content.
 	 *
 	 * DIVI 5 adopted the WordPress block serialization spec verbatim with namespace
 	 * `divi`, e.g. `<!-- wp:divi/section ... -->`. The 4.x shortcode track uses
-	 * `[et_pb_*]` and never emits `wp:divi/` HTML comments. Callers should
-	 * passthrough DIVI 5 content untouched; native parsing is planned for 4.3.
+	 * `[et_pb_*]` and never emits `wp:divi/` HTML comments.
 	 *
 	 * @param string|array $content Content to check.
 	 * @return bool
 	 */
 	public static function is_divi5_payload( $content ): bool {
-		if ( is_array( $content ) ) {
-			$content = implode( "\n", $content );
-		}
+		$content = self::unwrap_portability_export( $content );
 		if ( ! is_string( $content ) || empty( $content ) ) {
 			return false;
 		}
@@ -457,9 +543,7 @@ class DEVTB_DIVI_Parser implements DEVTB_Parser_Interface {
 	 * @return bool True if valid DIVI content.
 	 */
 	public function is_valid_content( $content ): bool {
-		if ( is_array( $content ) ) {
-			$content = implode( "\n", $content );
-		}
+		$content = self::unwrap_portability_export( $content );
 
 		if ( ! is_string( $content ) || empty( $content ) ) {
 			return false;

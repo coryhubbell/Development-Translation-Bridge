@@ -223,6 +223,9 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 	 */
 	private function convert_block( DEVTB_Component $component ): string {
 		$block_name = $this->map_to_block_type( $component->type );
+		if ( $block_name === 'core/video' && DEVTB_HTML_Helper::video_provider( (string) $component->get_attribute( 'url', '' ) ) !== '' ) {
+			$block_name = 'core/embed';
+		}
 
 		if ( ! $block_name ) {
 			// Unknown types are preserved as core/html with a visible devtb marker
@@ -361,10 +364,9 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 			if ( ! empty( $url ) ) {
 				$attributes['url'] = $url;
 				$attributes['type'] = 'video';
-				if ( strpos( $url, 'vimeo' ) !== false ) {
-					$attributes['providerNameSlug'] = 'vimeo';
-				} elseif ( strpos( $url, 'youtube' ) !== false || strpos( $url, 'youtu.be' ) !== false ) {
-					$attributes['providerNameSlug'] = 'youtube';
+				$provider = DEVTB_HTML_Helper::video_provider( $url );
+				if ( $provider !== '' ) {
+					$attributes['providerNameSlug'] = $provider;
 				}
 			}
 		}
@@ -476,8 +478,10 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 
 			case 'core/embed':
 				$url = $attrs['url'] ?? ( $attrs['youtube_url'] ?? ( $attrs['video_url'] ?? '' ) );
-				$provider = strpos( $url, 'vimeo' ) !== false ? 'vimeo' : 'youtube';
-				return '<figure class="wp-block-embed is-type-video is-provider-' . esc_attr( $provider ) . '"><div class="wp-block-embed__wrapper">' . esc_url( $url ) . '</div></figure>';
+				$provider = DEVTB_HTML_Helper::video_provider( $url );
+				$provider_class = $provider === '' ? '' :
+					' is-provider-' . esc_attr( $provider ) . ' wp-block-embed-' . esc_attr( $provider );
+				return '<figure class="wp-block-embed is-type-video' . $provider_class . '"><div class="wp-block-embed__wrapper">' . "\n" . esc_url( $url ) . "\n" . '</div></figure>';
 
 			case 'core/separator':
 				// `has-alpha-channel-opacity` is canonical since WP 6.5; without it the separator re-renders and loses opacity.

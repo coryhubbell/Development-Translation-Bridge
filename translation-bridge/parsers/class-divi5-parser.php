@@ -34,6 +34,7 @@ namespace DEVTB\TranslationBridge\Parsers;
 use DEVTB\TranslationBridge\Core\DEVTB_Parser_Interface;
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
 use DEVTB\TranslationBridge\Utils\DEVTB_Responsive_Helper;
+use DEVTB\TranslationBridge\Utils\DEVTB_JSON_Helper;
 
 /**
  * Class DEVTB_DIVI5_Parser
@@ -75,7 +76,6 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 		'social-media'    => 'social-icons',
 		'social-media-network' => 'social-icons',
 		'cta'             => 'cta',
-		'contact-form'    => 'form',
 		'menu'            => 'nav',
 		'icon'            => 'icon',
 		'map'             => 'map',
@@ -87,9 +87,8 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 	 * @inheritDoc
 	 */
 	public function parse( $content ): array {
-		if ( is_array( $content ) ) {
-			$content = implode( "\n", $content );
-		}
+		$variables = [];
+		$content = DEVTB_DIVI_Parser::unwrap_portability_export( $content, $variables );
 
 		if ( ! is_string( $content ) || $content === '' ) {
 			return [];
@@ -99,7 +98,7 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 
 		$components = [];
 		foreach ( $blocks as $block ) {
-			$component = $this->parse_block( $block );
+			$component = $this->parse_block( $block, $variables );
 			if ( $component ) {
 				$components[] = $component;
 			}
@@ -129,51 +128,57 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 	 * @return array<int, array<string, mixed>>
 	 */
 	private function manual_parse_blocks( string $content ): array {
-		$blocks  = [];
-		$pattern = '/<!--\s+wp:([a-z0-9\-\/]+)(\s+(\{.*?\}))?\s+(\/)?-->/s';
+		$roots = [];
+		$stack = [];
+		$append = static function ( array $block ) use ( &$roots, &$stack ): void {
+			if ( $stack === [] ) {
+				$roots[] = $block;
+			} else {
+				$stack[ array_key_last( $stack ) ]['innerBlocks'][] = $block;
+			}
+		};
 
+		$pattern = '/<!--\s+(\/)?wp:([a-z0-9_\-\/]+)(?:\s+(\{.*?\}))?\s+(\/)?-->/s';
 		preg_match_all( $pattern, $content, $matches, PREG_OFFSET_CAPTURE | PREG_SET_ORDER );
-
+		$cursor = 0;
 		foreach ( $matches as $match ) {
-			$full_match      = $match[0][0];
-			$offset          = $match[0][1];
-			$block_name      = $match[1][0];
-			$attrs_json      = isset( $match[3][0] ) ? $match[3][0] : '{}';
-			$is_self_closing = isset( $match[4][0] ) && $match[4][0] === '/';
-
-			$attributes = json_decode( $attrs_json, true );
-			if ( json_last_error() !== JSON_ERROR_NONE ) {
-				$attributes = [];
+			[ $token, $offset ] = $match[0];
+			$parent = array_key_last( $stack );
+			if ( $parent !== null ) {
+				$stack[ $parent ]['innerHTML'] .= substr( $content, $cursor, $offset - $cursor );
 			}
+			$cursor = $offset + strlen( $token );
+			$name = $match[2][0];
 
-			$inner_html   = '';
-			$inner_blocks = [];
-
-			if ( ! $is_self_closing ) {
-				$closing_pattern = '/<!--\s+\/wp:' . preg_quote( $block_name, '/' ) . '\s+-->/';
-				if ( preg_match( $closing_pattern, $content, $closing_match, PREG_OFFSET_CAPTURE, $offset ) ) {
-					$closing_offset = $closing_match[0][1];
-					$content_start  = $offset + strlen( $full_match );
-					$content_length = $closing_offset - $content_start;
-					$inner_html     = substr( $content, $content_start, $content_length );
-
-					if ( strpos( $inner_html, '<!-- wp:' ) !== false ) {
-						$inner_blocks = $this->manual_parse_blocks( $inner_html );
-						$inner_html   = preg_replace( '/<!--\s+wp:[^>]+-->/', '', $inner_html );
-						$inner_html   = preg_replace( '/<!--\s+\/wp:[^>]+-->/', '', $inner_html );
-					}
+			if ( $match[1][0] === '/' ) {
+				if ( $parent !== null && $stack[ $parent ]['blockName'] === $name ) {
+					$append( array_pop( $stack ) );
 				}
+				continue;
 			}
 
-			$blocks[] = [
-				'blockName'   => $block_name,
-				'attrs'       => $attributes,
-				'innerBlocks' => $inner_blocks,
-				'innerHTML'   => trim( (string) $inner_html ),
+			$attrs = json_decode( $match[3][0] ?? '', true );
+			$block = [
+				'blockName'   => $name,
+				'attrs'       => is_array( $attrs ) ? $attrs : [],
+				'innerHTML'   => '',
+				'innerBlocks' => [],
 			];
+			if ( ( $match[4][0] ?? '' ) === '/' ) {
+				$append( $block );
+			} else {
+				$stack[] = $block;
+			}
 		}
 
-		return $blocks;
+		if ( $stack !== [] ) {
+			$stack[ array_key_last( $stack ) ]['innerHTML'] .= substr( $content, $cursor );
+		}
+		while ( $stack !== [] ) {
+			$append( array_pop( $stack ) );
+		}
+
+		return $roots;
 	}
 
 	/**
@@ -182,14 +187,14 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 	 * @param array $block Block data from parse_blocks().
 	 * @return DEVTB_Component|null
 	 */
-	private function parse_block( array $block ): ?DEVTB_Component {
+	private function parse_block( array $block, array $variables = [] ): ?DEVTB_Component {
 		$block_name = $block['blockName'] ?? '';
 		if ( ! is_string( $block_name ) || strpos( $block_name, 'divi/' ) !== 0 ) {
 			// Ignore non-divi blocks; recurse defensively into their innerBlocks
 			// in case a divi tree is wrapped in a container.
 			if ( ! empty( $block['innerBlocks'] ) ) {
 				foreach ( $block['innerBlocks'] as $inner ) {
-					$component = $this->parse_block( $inner );
+					$component = $this->parse_block( $inner, $variables );
 					if ( $component ) {
 						return $component;
 					}
@@ -201,10 +206,33 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 		$local_name     = substr( $block_name, strlen( 'divi/' ) );
 		$universal_type = $this->block_map[ $local_name ] ?? 'unknown';
 		$attrs          = is_array( $block['attrs'] ?? null ) ? $block['attrs'] : [];
-		$inner_html     = (string) ( $block['innerHTML'] ?? '' );
+		if ( $variables !== [] ) {
+			$attrs = $this->resolve_variables( $attrs, $variables );
+		}
+		$inner_html     = trim( (string) ( $block['innerHTML'] ?? '' ) );
 
 		$content = $this->extract_content( $local_name, $attrs, $inner_html );
 		$attributes = $this->normalize_attributes( $local_name, $attrs );
+		$children = $block['innerBlocks'] ?? [];
+		if ( $local_name === 'contact-form' ) {
+			$labels = [];
+			foreach ( $children as $child ) {
+				if ( ( $child['blockName'] ?? '' ) !== 'divi/contact-field' ) {
+					continue;
+				}
+				$field = is_array( $child['attrs'] ?? null ) ? $child['attrs'] : [];
+				$label = $this->text_value( $this->native_value( $field, 'fieldItem', 'innerContent' ) )
+					?: $this->text_value( $this->native_value( $field, 'fieldItem', 'advanced', 'id' ) );
+				$label = $this->resolve_variables( $label, $variables );
+				if ( $label !== '' ) {
+					$labels[] = $label;
+				}
+			}
+			$button = $this->native_value( $attrs, 'button', 'innerContent' );
+			$content = DEVTB_DIVI_Parser::render_contact_form( $labels, $this->text_value( $button['text'] ?? '' ) );
+			$universal_type = 'html';
+			$children = [];
+		}
 
 		$metadata = [
 			'source_framework' => 'divi-5',
@@ -227,16 +255,34 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 		] );
 
 		// Recurse into innerBlocks (`column` → `text`, etc.)
-		if ( ! empty( $block['innerBlocks'] ) && is_array( $block['innerBlocks'] ) ) {
-			foreach ( $block['innerBlocks'] as $inner ) {
-				$child = $this->parse_block( $inner );
-				if ( $child ) {
-					$component->add_child( $child );
-				}
+		foreach ( $children as $inner ) {
+			$child = $this->parse_block( $inner, $variables );
+			if ( $child ) {
+				$component->add_child( $child );
 			}
 		}
 
 		return $component;
+	}
+
+	/**
+	 * Resolve static export variables in decoded block attributes.
+	 */
+	private function resolve_variables( $value, array $variables ) {
+		if ( is_array( $value ) ) {
+			return array_map( fn( $child ) => $this->resolve_variables( $child, $variables ), $value );
+		}
+		$prefix = '$variable(';
+		if ( ! is_string( $value ) || ! str_starts_with( $value, $prefix ) || ! str_ends_with( $value, ')$' ) ) {
+			return $value;
+		}
+
+		$descriptor = json_decode( substr( $value, strlen( $prefix ), -2 ), true );
+		$name = $descriptor['value']['name'] ?? null;
+		if ( ( $descriptor['type'] ?? null ) !== 'content' || ! is_string( $name ) ) {
+			return $value;
+		}
+		return $variables[ $name ] ?? $value;
 	}
 
 	/**
@@ -258,13 +304,17 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 			case 'text':
 				return $this->desktop_value( $content['innerContent'] ?? $content['module'] ?? '' ) ?: $inner_html;
 			case 'heading':
-				return $this->desktop_value( $content['text'] ?? $content['title'] ?? '' ) ?: $inner_html;
+				return $this->text_value( $this->native_value( $attrs, 'title', 'innerContent' ) )
+					?: ( $this->desktop_value( $content['text'] ?? $content['title'] ?? '' ) ?: $inner_html );
 			case 'button':
-				return $this->desktop_value( $content['text'] ?? '' );
+				$button = $this->native_value( $attrs, 'button', 'innerContent' );
+				return $this->text_value( $button['text'] ?? '' ) ?: $this->desktop_value( $content['text'] ?? '' );
 			case 'code':
-				return $this->desktop_value( $content['code'] ?? $content['html'] ?? '' );
+				return $this->desktop_value( $content['code'] ?? $content['html'] ?? $content['innerContent'] ?? '' );
 			case 'image':
 				return $this->desktop_value( $content['alt'] ?? '' );
+			case 'blurb':
+				return $this->desktop_value( $content['innerContent'] ?? $content['text'] ?? '' ) ?: $inner_html;
 			default:
 				return $inner_html !== '' ? $inner_html : (string) $this->desktop_value( $content['text'] ?? '' );
 		}
@@ -319,16 +369,20 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 	 * @return string
 	 */
 	private function desktop_value( $value ): string {
-		if ( is_array( $value ) ) {
-			if ( isset( $value['desktop']['value'] ) ) {
-				return (string) $value['desktop']['value'];
-			}
-			if ( isset( $value['value'] ) ) {
-				return (string) $value['value'];
-			}
-			return '';
-		}
-		return (string) $value;
+		return $this->text_value( $this->unwrap_responsive_value( $value ) );
+	}
+
+	private function unwrap_responsive_value( $value ) {
+		return is_array( $value ) ? ( $value['desktop']['value'] ?? $value['value'] ?? '' ) : $value;
+	}
+
+	private function text_value( $value ): string {
+		return is_scalar( $value ) ? (string) $value : '';
+	}
+
+	private function native_value( array $attrs, string ...$path ) {
+		$value = DEVTB_JSON_Helper::get( $attrs, implode( '.', $path ) );
+		return $this->unwrap_responsive_value( $value );
 	}
 
 	/**
@@ -344,23 +398,25 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 		$normalized = [];
 
 		if ( $local_name === 'button' ) {
-			$url = $this->desktop_value( $content['url'] ?? '' );
+			$button = $this->native_value( $attrs, 'button', 'innerContent' );
+			$url = $this->text_value( $button['url'] ?? '' ) ?: $this->desktop_value( $content['url'] ?? '' );
 			if ( $url !== '' ) {
 				$normalized['url'] = $url;
 			}
-			$label = $this->desktop_value( $content['text'] ?? '' );
+			$label = $this->text_value( $button['text'] ?? '' ) ?: $this->desktop_value( $content['text'] ?? '' );
 			if ( $label !== '' ) {
 				$normalized['label'] = $label;
 			}
-			if ( ! empty( $content['urlNewWindow'] ) ) {
+			if ( in_array( $button['urlNewWindow'] ?? $this->unwrap_responsive_value( $content['urlNewWindow'] ?? '' ), [ true, 'on', '_blank' ], true ) ) {
 				$normalized['target'] = '_blank';
 			}
 		} elseif ( $local_name === 'image' ) {
-			$src = $this->desktop_value( $content['src'] ?? '' );
+			$image = $this->native_value( $attrs, 'image', 'innerContent' );
+			$src = $this->text_value( $image['src'] ?? '' ) ?: $this->desktop_value( $content['src'] ?? '' );
 			if ( $src !== '' ) {
 				$normalized['image_url'] = $src;
 			}
-			$alt = $this->desktop_value( $content['alt'] ?? '' );
+			$alt = $this->text_value( $image['alt'] ?? '' ) ?: $this->desktop_value( $content['alt'] ?? '' );
 			if ( $alt !== '' ) {
 				$normalized['alt_text'] = $alt;
 			}
@@ -369,9 +425,19 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 				$normalized['url'] = $url;
 			}
 		} elseif ( $local_name === 'heading' ) {
-			$level = $this->desktop_value( $content['level'] ?? $content['tag'] ?? '' );
+			$font = $this->native_value( $attrs, 'title', 'decoration', 'font', 'font' );
+			$level = $this->text_value( $font['headingLevel'] ?? '' ) ?: $this->desktop_value( $content['level'] ?? $content['tag'] ?? '' );
 			if ( $level !== '' ) {
 				$normalized['level'] = $level;
+			}
+		} elseif ( $local_name === 'blurb' ) {
+			$title = $this->native_value( $attrs, 'title', 'innerContent' );
+			$normalized['title'] = $this->text_value( is_array( $title ) ? ( $title['text'] ?? '' ) : $title );
+		} elseif ( $local_name === 'video' ) {
+			$video = $this->native_value( $attrs, 'video', 'innerContent' );
+			$url = $this->text_value( $video['src'] ?? '' ) ?: $this->desktop_value( $content['src'] ?? '' );
+			if ( $url !== '' ) {
+				$normalized['url'] = $url;
 			}
 		}
 
@@ -430,9 +496,7 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 	 * @inheritDoc
 	 */
 	public function is_valid_content( $content ): bool {
-		if ( is_array( $content ) ) {
-			$content = implode( "\n", $content );
-		}
+		$content = DEVTB_DIVI_Parser::unwrap_portability_export( $content );
 		if ( ! is_string( $content ) || $content === '' ) {
 			return false;
 		}
