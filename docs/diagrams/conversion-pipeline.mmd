@@ -1,0 +1,13 @@
+flowchart TD
+    accTitle: Translation Bridge conversion architecture
+    accDescr: The PHP WordPress runtime and Python command line have their own adapters. Both use a shared universal content shape. Whole-site conversions also produce a manifest and preflight report.
+    admin["Visual Interface or REST"] --> php["PHP translator"]
+    cli["Standalone CLI"] --> python["Python translator"]
+    php --> php_parser["PHP source adapter"]
+    python --> py_parser["Python source adapter"]
+    php_parser --> universal["Universal content schema"]
+    py_parser --> universal
+    universal --> target["Destination converter in the same runtime"]
+    target --> output["Target content"]
+    target --> reports["Site manifest and preflight for supported site exports"]
+    output --> package["Optional CLI packages for WordPress or Bootstrap"]
