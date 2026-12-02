@@ -7,6 +7,7 @@ the suite dependency-free), and (b) agree on extracted content.
 """
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -256,3 +257,50 @@ class TestComponentInterchangeMirror:
             assert component_to_element(component) == expected, (
                 f"engines disagree on component[{i}] ({component.get('type')!r})"
             )
+
+
+@pytest.mark.parametrize("source", ["elementor", "elementor-4"])
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+@pytest.mark.parametrize("fixture_name", ["mixed-legacy-atomic", "mixed-elementor-4.4.2-export"])
+def test_mixed_elementor_keeps_all_headings_in_both_runtimes(
+    source, target, fixture_name, tmp_path
+):
+    from translation_bridge.parsers.gutenberg import GutenbergParser
+
+    # Independent expectations catch source-side loss even if the fidelity
+    # score counts only what made it through the parser.
+    fixture = REPO_ROOT / "tests/fixtures/elementor" / f"{fixture_name}.json"
+    expected = [
+        "Legacy top-level heading",
+        "Atomic heading in a legacy container",
+        "Legacy sibling in a legacy container",
+        "Legacy heading in an Atomic container",
+        "Atomic sibling in an Atomic container",
+    ]
+    output_file = tmp_path / f"{target}.html"
+    python_run = subprocess.run(
+        [
+            sys.executable, "-m", "translation_bridge.cli", "transform",
+            source, target, str(fixture), "-o", str(output_file),
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "5/5 content strings preserved" in python_run.stdout
+
+    php_source = php_prologue() + rf"""
+use DEVTB\TranslationBridge\Core\DEVTB_Translator;
+$translator = new DEVTB_Translator();
+echo $translator->translate(file_get_contents('{fixture}'), '{source}', '{target}');
+"""
+    php_output = strip_php_banner(
+        run_php_harness(php_source, f"_{fixture_name}_{source}_{target}_harness.php")
+    )
+    for output in (output_file.read_text(), php_output):
+        assert re.findall(r"<h2[^>]*>([^<]*)</h2>", output) == expected
+        if target == "gutenberg":
+            assert output.count("<!-- wp:heading") == len(expected)
+            document = GutenbergParser().parse(output)
+            assert [len(root.elements) for root in document.elements] == [0, 2, 2]

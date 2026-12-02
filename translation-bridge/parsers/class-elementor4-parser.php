@@ -37,6 +37,7 @@ namespace DEVTB\TranslationBridge\Parsers;
 
 use DEVTB\TranslationBridge\Core\DEVTB_Parser_Interface;
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
+use DEVTB\TranslationBridge\Utils\DEVTB_JSON_Helper;
 use DEVTB\TranslationBridge\Utils\DEVTB_Responsive_Helper;
 
 /**
@@ -89,10 +90,8 @@ class DEVTB_Elementor4_Parser implements DEVTB_Parser_Interface {
 			return [];
 		}
 
-		$roots = $this->extract_root_elements( $content );
-
 		$components = [];
-		foreach ( $roots as $element ) {
+		foreach ( DEVTB_JSON_Helper::elementor_root_elements( $content ) as $element ) {
 			$component = $this->parse_element( $element );
 			if ( $component ) {
 				$components[] = $component;
@@ -103,25 +102,15 @@ class DEVTB_Elementor4_Parser implements DEVTB_Parser_Interface {
 	}
 
 	/**
-	 * Normalise the input shape into a list of root atomic elements.
+	 * Read the Atomic type from a container or a widget in an Elementor export.
 	 *
-	 * @param array $content Decoded JSON payload.
-	 * @return array<int, array<string, mixed>>
+	 * @param array $element Raw element data.
+	 * @return string|null
 	 */
-	private function extract_root_elements( array $content ): array {
-		// Single root node.
-		if ( isset( $content['elType'] ) ) {
-			return [ $content ];
-		}
-
-		// Wrapped: {"content": [...]} or {"elements": [...]}
-		foreach ( [ 'content', 'elements' ] as $key ) {
-			if ( isset( $content[ $key ] ) && is_array( $content[ $key ] ) ) {
-				return array_values( array_filter( $content[ $key ], 'is_array' ) );
-			}
-		}
-
-		return array_values( array_filter( $content, 'is_array' ) );
+	public static function atomic_element_type( array $element ): ?string {
+		$el_type = $element['elType'] ?? null;
+		$kind = $el_type === 'widget' ? ( $element['widgetType'] ?? null ) : $el_type;
+		return is_string( $kind ) && str_starts_with( $kind, 'e-' ) ? $kind : null;
 	}
 
 	/**
@@ -132,9 +121,12 @@ class DEVTB_Elementor4_Parser implements DEVTB_Parser_Interface {
 			return null;
 		}
 
-		$el_type = isset( $element['elType'] ) ? (string) $element['elType'] : '';
+		$el_type = self::atomic_element_type( $element ) ?? (string) ( $element['elType'] ?? '' );
 		if ( $el_type === '' ) {
 			return null;
+		}
+		if ( in_array( $el_type, [ 'section', 'column', 'container', 'widget' ], true ) ) {
+			return ( new DEVTB_Elementor_Parser() )->parse_element( $element );
 		}
 
 		$universal_type = $this->type_map[ $el_type ] ?? 'unknown';

@@ -1,0 +1,94 @@
+{
+  "content": [
+    {
+      "id": "355436b0",
+      "settings": {
+        "title": "Legacy top-level heading",
+        "header_size": "h2"
+      },
+      "elements": [],
+      "isInner": false,
+      "widgetType": "heading",
+      "elType": "widget"
+    },
+    {
+      "id": "60e22f41",
+      "settings": [],
+      "elements": [
+        {
+          "id": "1f1a434a",
+          "settings": {
+            "tag": {
+              "$$type": "string",
+              "value": "h2"
+            },
+            "title": {
+              "$$type": "escaped-html",
+              "value": "Atomic heading in a legacy container"
+            }
+          },
+          "elements": [],
+          "isInner": false,
+          "widgetType": "e-heading",
+          "elType": "widget",
+          "version": "0.0"
+        },
+        {
+          "id": "44ad606b",
+          "settings": {
+            "title": "Legacy sibling in a legacy container",
+            "header_size": "h2"
+          },
+          "elements": [],
+          "isInner": false,
+          "widgetType": "heading",
+          "elType": "widget"
+        }
+      ],
+      "isInner": false,
+      "elType": "container"
+    },
+    {
+      "id": "6c476fad",
+      "settings": [],
+      "elements": [
+        {
+          "id": "6ff52a9b",
+          "settings": {
+            "title": "Legacy heading in an Atomic container",
+            "header_size": "h2"
+          },
+          "elements": [],
+          "isInner": false,
+          "widgetType": "heading",
+          "elType": "widget"
+        },
+        {
+          "id": "655760b8",
+          "settings": {
+            "tag": {
+              "$$type": "string",
+              "value": "h2"
+            },
+            "title": {
+              "$$type": "escaped-html",
+              "value": "Atomic sibling in an Atomic container"
+            }
+          },
+          "elements": [],
+          "isInner": false,
+          "widgetType": "e-heading",
+          "elType": "widget",
+          "version": "0.0"
+        }
+      ],
+      "isInner": false,
+      "elType": "e-flexbox",
+      "version": "0.0"
+    }
+  ],
+  "page_settings": [],
+  "version": "0.4",
+  "title": "Mixed Elementor migration regression",
+  "type": "section"
+}

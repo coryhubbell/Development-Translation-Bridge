@@ -37,15 +37,14 @@ class DEVTB_Elementor_Parser implements DEVTB_Parser_Interface {
 	 * (e.g. `e-div-block`, `e-flexbox`, `e-grid`) and a per-element `version`
 	 * field >= 4. 3.x uses bare elType strings.
 	 *
-	 * Callers should passthrough atomic v4 content untouched; native 4.x
-	 * parsing is planned for Translation Bridge 4.3.
+	 * Parsing dispatches per node so a document can contain both formats.
 	 *
 	 * @param mixed $data Parsed JSON (array or scalar).
 	 * @return bool
 	 */
 	public static function is_atomic_v4_payload( $data ): bool {
 		if ( is_array( $data ) ) {
-			if ( isset( $data['elType'] ) && is_string( $data['elType'] ) && str_starts_with( $data['elType'], 'e-' ) ) {
+			if ( DEVTB_Elementor4_Parser::atomic_element_type( $data ) !== null ) {
 				return true;
 			}
 			if ( isset( $data['version'] ) && (int) $data['version'] >= 4 ) {
@@ -145,18 +144,8 @@ class DEVTB_Elementor_Parser implements DEVTB_Parser_Interface {
 			return [];
 		}
 
-		// Elementor 4 Atomic Editor uses a different element model (`e-div-block`,
-		// `e-flexbox`, etc.) with structured `styles` and `interactions`. The 3.x
-		// parse pipeline (section → column → widget) doesn't apply; route to
-		// DEVTB_Elementor4_Parser instead.
-		if ( self::is_atomic_v4_payload( $content ) ) {
-			return [];
-		}
-
 		$components = [];
-
-		// Parse each top-level element
-		foreach ( $content as $element ) {
+		foreach ( DEVTB_JSON_Helper::elementor_root_elements( $content ) as $element ) {
 			$component = $this->parse_element( $element );
 			if ( $component ) {
 				$components[] = $component;
@@ -178,11 +167,14 @@ class DEVTB_Elementor_Parser implements DEVTB_Parser_Interface {
 		}
 
 		$el_type = $element['elType'] ?? '';
+		if ( DEVTB_Elementor4_Parser::atomic_element_type( $element ) !== null ) {
+			return ( new DEVTB_Elementor4_Parser() )->parse_element( $element );
+		}
 
-		// Determine component type based on elType
 		switch ( $el_type ) {
 			case 'section':
-				return $this->parse_section( $element );
+			case 'container':
+				return $this->parse_container( $element );
 
 			case 'column':
 				return $this->parse_column( $element );
@@ -196,44 +188,44 @@ class DEVTB_Elementor_Parser implements DEVTB_Parser_Interface {
 	}
 
 	/**
-	 * Parse Elementor section
+	 * Parse an Elementor section or flexbox container
 	 *
-	 * @param array $element Section element data.
-	 * @return DEVTB_Component|null Parsed section component.
+	 * @param array $element Layout element data.
+	 * @return DEVTB_Component|null Parsed layout component.
 	 */
-	private function parse_section( array $element ): ?DEVTB_Component {
+	private function parse_container( array $element ): ?DEVTB_Component {
 		$settings = $element['settings'] ?? [];
 		$attributes = $this->normalize_settings( $settings );
 
-		$section_metadata = [
+		$container_metadata = [
 			'source_framework' => 'elementor',
-			'original_type'    => 'section',
+			'original_type'    => $element['elType'],
 			'elementor_id'     => $element['id'] ?? '',
 			'elementor_settings' => $settings,
 		];
-		$section_responsive = DEVTB_Responsive_Helper::elementor_v3_settings_to_canonical( $settings );
-		if ( $section_responsive !== null ) {
-			$section_metadata[ DEVTB_Responsive_Helper::METADATA_KEY ] = [ 'styles' => $section_responsive ];
+		$container_responsive = DEVTB_Responsive_Helper::elementor_v3_settings_to_canonical( $settings );
+		if ( $container_responsive !== null ) {
+			$container_metadata[ DEVTB_Responsive_Helper::METADATA_KEY ] = [ 'styles' => $container_responsive ];
 		}
 
-		$section = new DEVTB_Component([
+		$container = new DEVTB_Component([
 			'type'       => 'container',
 			'category'   => 'layout',
 			'attributes' => $attributes,
-			'metadata'   => $section_metadata,
+			'metadata'   => $container_metadata,
 		]);
 
-		// Parse columns
+		// Sections and flexbox containers can hold nested elements of either format.
 		if ( isset( $element['elements'] ) && is_array( $element['elements'] ) ) {
-			foreach ( $element['elements'] as $column_element ) {
-				$column = $this->parse_element( $column_element );
-				if ( $column ) {
-					$section->add_child( $column );
+			foreach ( $element['elements'] as $child_element ) {
+				$child = $this->parse_element( $child_element );
+				if ( $child ) {
+					$container->add_child( $child );
 				}
 			}
 		}
 
-		return $section;
+		return $container;
 	}
 
 	/**

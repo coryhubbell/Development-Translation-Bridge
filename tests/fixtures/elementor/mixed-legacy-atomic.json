@@ -1,0 +1,94 @@
+{
+  "title": "Mixed Elementor migration regression",
+  "type": "page",
+  "version": "0.4",
+  "content": [
+    {
+      "id": "b123001",
+      "elType": "widget",
+      "widgetType": "heading",
+      "settings": {
+        "title": "Legacy top-level heading",
+        "header_size": "h2"
+      },
+      "elements": []
+    },
+    {
+      "id": "b123002",
+      "elType": "container",
+      "settings": {},
+      "elements": [
+        {
+          "id": "b123003",
+          "elType": "e-heading",
+          "version": "0.0",
+          "settings": {
+            "title": {
+              "$$type": "html-v3",
+              "value": {
+                "content": {
+                  "$$type": "string",
+                  "value": "Atomic heading in a legacy container"
+                }
+              }
+            },
+            "tag": {
+              "$$type": "string",
+              "value": "h2"
+            }
+          },
+          "elements": []
+        },
+        {
+          "id": "b123004",
+          "elType": "widget",
+          "widgetType": "heading",
+          "settings": {
+            "title": "Legacy sibling in a legacy container",
+            "header_size": "h2"
+          },
+          "elements": []
+        }
+      ]
+    },
+    {
+      "id": "b123005",
+      "elType": "e-flexbox",
+      "version": "0.0",
+      "settings": {},
+      "elements": [
+        {
+          "id": "b123006",
+          "elType": "widget",
+          "widgetType": "heading",
+          "settings": {
+            "title": "Legacy heading in an Atomic container",
+            "header_size": "h2"
+          },
+          "elements": []
+        },
+        {
+          "id": "b123007",
+          "elType": "e-heading",
+          "version": "0.0",
+          "settings": {
+            "title": {
+              "$$type": "html-v3",
+              "value": {
+                "content": {
+                  "$$type": "string",
+                  "value": "Atomic sibling in an Atomic container"
+                }
+              }
+            },
+            "tag": {
+              "$$type": "string",
+              "value": "h2"
+            }
+          },
+          "elements": []
+        }
+      ]
+    }
+  ]
+}
