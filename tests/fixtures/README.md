@@ -14,6 +14,7 @@ This directory contains representative test fixtures for the supported page buil
 | DIVI | `divi/simple-page.txt` | Shortcodes | DIVI Builder shortcodes |
 | Gutenberg | `gutenberg/simple-page.html` | Block HTML | WordPress block editor markup |
 | WPBakery | `wpbakery/simple-page.txt` | Shortcodes | WPBakery/Visual Composer shortcodes |
+| WPBakery responsive export | `wpbakery/responsive-wxr.xml` | WXR | Synthetic coverage of generated per-device CSS, custom viewport widths, and internal links |
 | Beaver Builder | `beaver-builder/simple-page.dat` | Serialized PHP | Beaver Builder module data |
 | Oxygen | `oxygen/simple-page.json` | JSON | Oxygen Builder JSON structure |
 | Bricks | `bricks/simple-page.json` | JSON | Bricks Builder JSON format |

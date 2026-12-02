@@ -1609,5 +1609,59 @@ def test_native_kadence_page_and_pattern_keep_all_buttons(tmp_path, target):
         assert report["pages"][0]["shortfalls"] == {}
 
 
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_wpbakery_wxr_carries_compiled_styles_and_custom_breakpoints(tmp_path, target):
+    export = Path(__file__).parent.parent / "fixtures" / "wpbakery" / "responsive-wxr.xml"
+    output = tmp_path / target
+    run = run_site("wpbakery", target, export, output)
+    assert run.returncode == 0, run.stderr
+    manifest = json.loads((output / "site-manifest.json").read_text())
+    report = json.loads((output / "preflight.json").read_text())
+    assert manifest["source"]["format"] == "wordpress-wxr"
+    assert [page["output"] for page in manifest["pages"]] == ["index.html", "details.html"]
+    assert manifest["pages"][0]["style_delivery"] == "embedded"
+    assert report["pages"][0]["media_queries"] == [
+        "only screen and (max-width: 1038px)", "(max-width: 692px)", "(max-width: 513px)",
+    ]
+    assert report["pages"][0]["shortfalls"] == {}
+    assert any(entry["type"] == "css" for entry in report["pages"][0]["rebuild"])
+    markup = (output / "index.html").read_text()
+    assert "Responsive WPBakery migration" in markup
+    assert "Desktop and tablet message" in markup
+    assert "padding-top:48px!important" in markup
+    assert "padding-top:28px!important" in markup
+    assert "padding-top:14px!important" in markup
+    assert "display:none!important" in markup
+    assert "unrelated-theme-rule" not in markup
+    assert "<style>" in markup
+    if target == "gutenberg":
+        assert 'class="wp-block-columns devtb-wpb-' in markup
+        assert '"width":"50%"' in markup
+        assert 'style="flex-basis:50%"' in markup
+    url = "details.html" if target == "bootstrap" else "/details/"
+    assert f'href="{url}"' in markup
+    assert "Details for site readers" in (output / "details.html").read_text()
+
+
+def test_wpbakery_shortcode_and_sidecar_keep_theme_fallback_text(tmp_path):
+    page = tmp_path / "home.txt"
+    page.write_text('[vc_row el_class="feature"][vc_column][banner]<h2>Feature</h2>[/banner][/vc_column][/vc_row]')
+    page.with_suffix(".css").write_text(
+        "@charset \"UTF-8\"; @media (min-width: 591px) and (max-width: 754px) "
+        "{.feature{margin-bottom:3em; background-image:url(https://example.test/image.png)}}"
+    )
+    output = tmp_path / "site"
+    run = run_site("wpbakery", "gutenberg", page, output)
+    assert run.returncode == 0, run.stderr
+    markup = (output / "index.html").read_text()
+    assert "<h2>Feature</h2>" in markup
+    assert "[banner]" not in markup
+    assert "margin-bottom:3em" in markup
+    assert "background-image" not in markup
+    report = json.loads((output / "preflight.json").read_text())
+    rebuild = report["pages"][0]["rebuild"]
+    assert {entry["type"] for entry in rebuild} == {"banner", "css"}
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

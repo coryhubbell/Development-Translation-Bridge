@@ -24,6 +24,8 @@ class SitePage:
     source_url: str = ""
     source_counts: dict = field(default_factory=dict)
     rebuild: list = field(default_factory=list)
+    stylesheet: str = ""
+    media_queries: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -115,6 +117,12 @@ def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dic
             raise ValueError(f"Converter returned no {target} markup for {page.member}")
         if target == "bootstrap":
             markup = _rewrite_site_links(markup, references, output)
+        if page.stylesheet:
+            style = f"<style>\n{page.stylesheet}\n</style>"
+            if target == "gutenberg":
+                markup = f"<!-- wp:html -->\n{style}\n<!-- /wp:html -->\n\n{markup}"
+            else:
+                markup = markup.replace("</head>", style + "\n</head>", 1)
         generated = ContentInventory(markup)
         counts = generated.counts()
         shortfalls = {
@@ -133,11 +141,15 @@ def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dic
             "source": page.member, "route": page.route, "source_url": page.source_url,
             "output": output,
         })
+        if page.stylesheet:
+            records[-1]["style_delivery"] = "embedded"
         preflight.append({
             "id": page.id, "source": page.member, "source_counts": page.source_counts,
             "generated_counts": counts, "shortfalls": shortfalls, "rebuild": page.rebuild,
             "unresolved_links": unresolved, "remote_images": remote_images,
         })
+        if page.media_queries:
+            preflight[-1]["media_queries"] = page.media_queries
         files[output] = markup
 
     source = {"framework": site.framework, "format": site.format, "version": site.version or None}

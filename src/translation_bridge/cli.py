@@ -513,6 +513,10 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
         from .parsers.kadence_site import load_kadence_site
 
         return _transform_native_site(load_kadence_site, input_path, output_dir, args)
+    if source == "wpbakery":
+        from .parsers.wpbakery_site import load_wpbakery_site
+
+        return _transform_native_site(load_wpbakery_site, input_path, output_dir, args)
 
     is_zip = input_path.suffix.lower() == ".zip"
     is_export_kit = input_path.is_dir() and _is_export_kit(input_path)

@@ -7,6 +7,7 @@ Parses WPBakery Page Builder shortcodes into the universal element shape
 
 from __future__ import annotations
 
+from html import escape, unescape
 import re
 from typing import Any, Dict, List, Optional, Union
 
@@ -18,6 +19,7 @@ from translation_bridge.parsers.universal import (
     extract_document_content,
 )
 from translation_bridge.transforms.registry import ParserRegistry
+from .wpbakery_styles import DESIGN_CLASS
 
 _CONTAINER_TYPES = {
     "vc_section": "section",
@@ -58,6 +60,7 @@ _WIDGET_TYPES = {
 }
 
 _STRIP_TAGS_RE = re.compile(r"<[^>]+>")
+THEME_SHORTCODE = re.compile(r"\[/?((?!vc_)[a-z][a-z0-9_-]*)(?=[\s/\]])[^\]\r\n]*\]", re.I)
 
 
 def _vc_link(raw: str) -> Dict[str, str]:
@@ -72,6 +75,10 @@ def _vc_link(raw: str) -> Dict[str, str]:
     return out
 
 
+def design_classes(attrs: dict) -> set[str]:
+    return set(DESIGN_CLASS.findall(unescape(attrs.get("css", "")))) | set(attrs.get("el_class", "").split())
+
+
 @ParserRegistry.register(
     name="wpbakery_parser",
     framework="wpbakery",
@@ -81,6 +88,11 @@ def _vc_link(raw: str) -> Dict[str, str]:
 )
 class WPBakeryParser:
     """Parse WPBakery shortcodes into a UniversalDocument."""
+
+    def __init__(self, style_hooks=None, media=None, portable=False):
+        self.style_hooks = style_hooks or {}
+        self.media = media or {}
+        self.portable = portable
 
     def parse_file(self, file_path: str) -> UniversalDocument:
         with open(file_path, "r", encoding="utf-8") as handle:
@@ -93,24 +105,45 @@ class WPBakeryParser:
             return UniversalDocument()
 
         nodes = parse_shortcodes(content, ("vc_",))
+        return self.parse_nodes(nodes)
+
+    def parse_nodes(self, nodes: list) -> UniversalDocument:
         roots = [el for node in nodes if (el := self._parse_node(node, False))]
         return UniversalDocument(elements=roots, meta={"source_framework": "wpbakery"})
 
     def _parse_node(self, node: Dict[str, Any], is_inner: bool) -> Optional[UniversalElement]:
         tag = node["tag"]
         attrs = node["attrs"]
+        content = node["content"]
+        if self.portable:
+            content = THEME_SHORTCODE.sub("", content).strip()
 
+        classes = " ".join(self.style_hooks[name] for name in sorted(design_classes(attrs)) if name in self.style_hooks)
         if tag in _CONTAINER_TYPES:
+            settings: Dict[str, Any] = {}
+            if tag in ("vc_column", "vc_column_inner"):
+                width = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", attrs.get("width", ""))
+                if width and int(width[1]) <= int(width[2]):
+                    settings["_column_size"] = 100 * int(width[1]) / int(width[2])
+            if tag in ("vc_row", "vc_row_inner"):
+                settings.update(flex_direction="row", flex_wrap="wrap")
+            if classes:
+                settings["_site_style_class"] = classes
             element = UniversalElement(
-                id="", el_type=_CONTAINER_TYPES[tag], settings={}, is_inner=is_inner
+                id="", el_type=_CONTAINER_TYPES[tag], settings=settings, is_inner=is_inner
             )
+            if self.portable and content:
+                element.elements.append(UniversalElement(
+                    id="", el_type="widget", widget_type="text-editor",
+                    settings={"editor": content}, is_inner=True,
+                ))
         else:
             widget_type = _WIDGET_TYPES.get(tag, "html" if node["content"] else "text-editor")
             element = UniversalElement(
                 id="",
                 el_type="widget",
                 widget_type=widget_type,
-                settings=self._widget_settings(tag, widget_type, attrs, node["content"]),
+                settings=self._widget_settings(tag, widget_type, attrs, content),
                 is_inner=is_inner,
             )
 
@@ -118,6 +151,11 @@ class WPBakeryParser:
             child_el = self._parse_node(child, True)
             if child_el:
                 element.elements.append(child_el)
+        if classes and element.el_type == "widget":
+            return UniversalElement(
+                id="", el_type="container", settings={"_site_style_class": classes},
+                elements=[element], is_inner=is_inner,
+            )
         return element
 
     def _widget_settings(
@@ -127,7 +165,7 @@ class WPBakeryParser:
         text = _STRIP_TAGS_RE.sub("", content).strip()
 
         if widget_type == "text-editor":
-            out["editor"] = text
+            out["editor"] = content
         elif widget_type == "heading":
             out["title"] = attrs.get("text", text)
             match = re.search(r"tag:(h[1-6])", attrs.get("font_container", ""))
@@ -140,7 +178,10 @@ class WPBakeryParser:
                 if link.get("target", "").strip() == "_blank":
                     out["link"]["is_external"] = "on"
         elif widget_type == "image":
-            out["image"] = {"url": attrs.get("source_external_url", attrs.get("image", ""))}
+            image = attrs.get("source_external_url") or attrs.get("image", "")
+            out["image"] = dict(self.media.get(image, {"url": image}))
+            if self.portable and image.isdigit() and image not in self.media:
+                out["image"]["url"] = ""
             if attrs.get("alt"):
                 out["image"]["alt"] = attrs["alt"]
         elif widget_type == "alert":
@@ -164,6 +205,8 @@ class WPBakeryParser:
                 out["html"] = decoded
             except Exception:  # noqa: BLE001
                 out["html"] = content
+            if self.portable and tag in {"vc_raw_js", "vc_raw_html"}:
+                out["html"] = f"<pre>{escape(out['html'])}</pre>"
         elif widget_type == "video":
             out["youtube_url"] = attrs.get("link", "")
         elif widget_type == "counter":

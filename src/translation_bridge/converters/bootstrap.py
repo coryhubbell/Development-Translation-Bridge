@@ -369,6 +369,8 @@ class BootstrapConverter:
         css_classes = settings.get("_css_classes", "")
         if css_classes:
             class_parts.append(css_classes)
+        if settings.get("_site_style_class"):
+            class_parts.append(escape(settings["_site_style_class"]))
 
         # Build attributes
         style_attr = f' style="{"; ".join(style_parts)}"' if style_parts else ""
@@ -400,6 +402,8 @@ class BootstrapConverter:
         # Determine column size
         col_size = settings.get("_column_size", 100)
         col_class = self._size_to_bootstrap_col(col_size)
+        if settings.get("_site_style_class"):
+            col_class += " " + escape(settings["_site_style_class"])
 
         # Convert children
         child_html = "\n".join(
