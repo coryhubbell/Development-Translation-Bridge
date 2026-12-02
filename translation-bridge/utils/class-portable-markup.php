@@ -23,12 +23,16 @@ class DEVTB_Portable_Markup {
 		return $value;
 	}
 
-	/** Keep rich post markup. Display active markup as source for review. */
-	public static function clean( string $markup ): string {
-		if ( preg_match(
+	public static function has_active_markup( string $markup ): bool {
+		return (bool) preg_match(
 			'~<\s*(?:script|style|iframe|object|embed|svg|math|base|link|meta|form)\b|\s(?:on[a-z]+|srcdoc|srcset|formaction|ping)\s*=~i',
 			$markup
-		) ) {
+		);
+	}
+
+	/** Keep rich post markup. Display active markup as source for review. */
+	public static function clean( string $markup ): string {
+		if ( self::has_active_markup( $markup ) ) {
 			return esc_html( $markup );
 		}
 

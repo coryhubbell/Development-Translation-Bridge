@@ -12,9 +12,35 @@ import CorrectionPanel from './Corrections/CorrectionPanel';
 import Toolbar from './Layout/Toolbar';
 import FrameworkSelector from './Layout/FrameworkSelector';
 import { useEditorStore } from '@/store/editorStore';
+import type { Framework } from '@/types';
+
+const siteFileTypes: Partial<Record<Framework, string[]>> = {
+  elementor: ['.zip'],
+  'elementor-4': ['.zip'],
+  divi: ['.json'],
+  'divi-5': ['.json'],
+  bricks: ['.json', '.zip'],
+  kadence: ['.html', '.txt', '.json', '.zip'],
+  'beaver-builder': ['.xml', '.dat', '.json', '.zip'],
+  avada: ['.xml', '.txt', '.html', '.zip'],
+  thrive: ['.zip', '.xml', '.html', '.htm'],
+};
 
 function SideBySideEditor() {
-  const { editor, isTranslating } = useEditorStore();
+  const { editor, isTranslating, siteExport, siteReport, setSiteExport } = useEditorStore();
+  const exportExtensions = ['gutenberg', 'bootstrap'].includes(editor.targetFramework)
+    ? (siteFileTypes[editor.sourceFramework] ?? [])
+    : [];
+
+  function downloadSiteReport() {
+    if (!siteReport) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(siteReport, null, 2)], { type: 'application/json' }));
+    const download = document.createElement('a');
+    download.href = url;
+    download.download = 'translation-bridge-site-report.json';
+    download.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   // Auto-translate on framework change or code change (debounced).
   // `translateCode` + the in-flight guard are read from the store at fire time
@@ -82,6 +108,42 @@ function SideBySideEditor() {
             </div>
           )}
         </div>
+        {exportExtensions.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-gray-700 dark:text-gray-200">
+            <label className="btn btn-secondary cursor-pointer">
+              <span>Open site export</span>
+              <input
+                type="file"
+                aria-label="Open site export"
+                accept={exportExtensions.join(',')}
+                className="sr-only"
+                disabled={isTranslating}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  if (file && exportExtensions.some((extension) => file.name.toLowerCase().endsWith(extension))) {
+                    setSiteExport(file);
+                  } else if (file) {
+                    useEditorStore.getState().showNotification('error', 'Choose a supported site export: ' + exportExtensions.join(', '));
+                  }
+                  event.currentTarget.value = '';
+                }}
+              />
+            </label>
+            {siteExport && (
+              <>
+                <span>{siteExport.name}</span>
+                <button type="button" className="underline" disabled={isTranslating} onClick={() => setSiteExport(null)}>
+                  Clear export
+                </button>
+              </>
+            )}
+            {siteReport && (
+              <button type="button" className="btn btn-secondary" onClick={downloadSiteReport}>
+                Download site report ({siteReport.manifest.pages.length} documents)
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Main Content Area */}
@@ -102,7 +164,7 @@ function SideBySideEditor() {
                   onChange={(value) =>
                     useEditorStore.getState().setSourceCode(value || '')
                   }
-                  isReadOnly={false}
+                  isReadOnly={Boolean(siteExport)}
                 />
               </div>
             </div>

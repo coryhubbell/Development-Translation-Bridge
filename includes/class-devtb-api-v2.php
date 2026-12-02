@@ -7,7 +7,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage API
- * @version    5.5.0
+ * @version    5.6.0
  */
 
 class DEVTB_API_V2 {
@@ -297,6 +297,10 @@ class DEVTB_API_V2 {
             $options = [];
             if ( $ai_ready ) {
                 $options['ai_ready'] = true;
+            }
+            $request_options = $request->get_param( 'options' );
+            if ( is_array( $request_options ) ) {
+                $options += array_intersect_key( $request_options, array_flip( [ 'divi_components', 'site_filename' ] ) );
             }
 
             // Perform translation. `universal` on either side selects the

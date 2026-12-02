@@ -1,0 +1,109 @@
+{
+  "context": "et_theme_builder",
+  "templates": [
+    {
+      "title": "Default",
+      "default": true,
+      "enabled": true,
+      "use_on": [],
+      "exclude_from": [],
+      "layouts": {
+        "header": {
+          "id": 10,
+          "enabled": true
+        }
+      }
+    },
+    {
+      "title": "All Posts",
+      "default": false,
+      "enabled": true,
+      "use_on": [
+        "singular:post_type:post:all"
+      ],
+      "exclude_from": [],
+      "layouts": {
+        "body": {
+          "id": 20,
+          "enabled": true
+        }
+      }
+    },
+    {
+      "title": "Excluded",
+      "default": false,
+      "enabled": true,
+      "use_on": [
+        "search"
+      ],
+      "exclude_from": [
+        "singular:post_type:page:1"
+      ],
+      "layouts": {
+        "body": {
+          "id": 20,
+          "enabled": true
+        },
+        "header": {
+          "id": 10,
+          "enabled": false
+        }
+      }
+    }
+  ],
+  "layouts": {
+    "10": {
+      "post_type": "et_header_layout",
+      "data": {
+        "10": "<!-- wp:divi/heading {\"modulePreset\": [\"reference\"], \"title\": {\"innerContent\": {\"desktop\": {\"value\": \"$variable({\\\"type\\\": \\\"content\\\", \\\"value\\\": {\\\"name\\\": \\\"name\\\"}})$\"}}}} /-->"
+      }
+    },
+    "20": {
+      "post_type": "et_body_layout",
+      "data": {
+        "20": "<!-- wp:divi/global-layout {\"globalModule\": \"90\"} --><!-- wp:divi/global-slot {\"slotId\": \"hero-copy\"} --><!-- wp:divi/heading {\"title\": {\"innerContent\": {\"desktop\": {\"value\": \"Instance-only content\"}}}} /--><!-- /wp:divi/global-slot --><!-- /wp:divi/global-layout --><!-- wp:divi/post-content /-->"
+      }
+    }
+  },
+  "presets": {
+    "module": {
+      "divi/heading": {
+        "items": {
+          "reference": {
+            "attrs": {
+              "title": {
+                "decoration": {
+                  "font": {
+                    "font": {
+                      "desktop": {
+                        "value": {
+                          "headingLevel": "h3",
+                          "size": "$variable({\"type\": \"content\", \"value\": {\"name\": \"scale\"}})$"
+                        }
+                      },
+                      "phone": {
+                        "value": {
+                          "size": "20px"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "global_variables": [
+    {
+      "id": "name",
+      "value": "Shared header"
+    },
+    {
+      "id": "scale",
+      "value": "32px"
+    }
+  ]
+}

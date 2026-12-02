@@ -1,0 +1,15 @@
+{
+  "id": 2,
+  "name": "trial-guide",
+  "title": "Guide",
+  "type": "content",
+  "content": [
+    {
+      "id": "text",
+      "name": "text",
+      "settings": {
+        "text": "Field guide"
+      }
+    }
+  ]
+}

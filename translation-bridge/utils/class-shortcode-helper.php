@@ -85,6 +85,59 @@ class DEVTB_Shortcode_Helper {
 		return $attributes;
 	}
 
+	/** Tokenize nested shortcodes and keep unwrapped HTML in document order. */
+	public static function tokenize( string $content, string $prefix = '' ): array {
+		$pattern = <<<'REGEX'
+~(?<!\[)\[(?<close>/)?(?<tag>%s)(?<attrs>(?:\s+(?:[^\]"']|"[^"]*"|'[^']*')*?)?)(?<self>/)?\](?!\])~i
+REGEX;
+		$tag_pattern = $prefix === '' ? '[a-z][\w-]*' : preg_quote( $prefix, '~' ) . '[\w-]+';
+		if ( preg_match_all( sprintf( $pattern, $tag_pattern ), $content, $tokens, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL ) === false || count( $tokens ) > 40000 ) {
+			throw new \InvalidArgumentException( 'The shortcode export exceeds the supported token count.' );
+		}
+		$closing = [];
+		foreach ( $tokens as $token ) {
+			$tag = strtolower( $token['tag'][0] );
+			if ( $token['close'][0] ) {
+				$closing[ $tag ] = ( $closing[ $tag ] ?? 0 ) + 1;
+			}
+		}
+		$root = (object) [ 'tag' => '', 'children' => [] ];
+		$stack = [ $root ];
+		$cursor = 0;
+		foreach ( $tokens as $token ) {
+			[ $raw, $offset ] = $token[0];
+			$tag = strtolower( $token['tag'][0] );
+			self::append_text( $stack[ count( $stack ) - 1 ], substr( $content, $cursor, $offset - $cursor ) );
+			$cursor = $offset + strlen( $raw );
+			if ( $token['close'][0] ) {
+				--$closing[ $tag ];
+				for ( $i = count( $stack ) - 1; $i > 0; --$i ) {
+					if ( $stack[ $i ]->tag === $tag ) {
+						array_splice( $stack, $i );
+						break;
+					}
+				}
+				continue;
+			}
+			$node = (object) [ 'tag' => $tag, 'attrs' => self::parse_attributes( $token['attrs'][0] ?? '' ), 'children' => [] ];
+			$stack[ count( $stack ) - 1 ]->children[] = $node;
+			if ( ! $token['self'][0] && ( $closing[ $tag ] ?? 0 ) > 0 ) {
+				if ( count( $stack ) >= 100 ) {
+					throw new \InvalidArgumentException( 'The shortcode export exceeds the supported nesting level.' );
+				}
+				$stack[] = $node;
+			}
+		}
+		self::append_text( $stack[ count( $stack ) - 1 ], substr( $content, $cursor ) );
+		return $root->children;
+	}
+
+	private static function append_text( \stdClass $parent, string $content ): void {
+		if ( trim( $content ) !== '' ) {
+			$parent->children[] = (object) [ 'tag' => '', 'content' => trim( $content ) ];
+		}
+	}
+
 	/**
 	 * Build shortcode string from components
 	 *

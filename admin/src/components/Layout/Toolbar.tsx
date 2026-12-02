@@ -9,6 +9,7 @@ import { useEditorStore } from '@/store/editorStore';
 function Toolbar() {
   const {
     editor,
+    siteExport,
     translateCode,
     isTranslating,
     reset,
@@ -116,7 +117,7 @@ function Toolbar() {
         </div>
 
         <span className="text-xs px-2 py-1 bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-300 rounded-full font-medium">
-          v{window.devtbData?.version || '5.5.0'}
+          v{window.devtbData?.version || '5.6.0'}
         </span>
 
         {/* Dirty indicator */}
@@ -132,7 +133,7 @@ function Toolbar() {
         {/* Translate Button */}
         <button
           onClick={() => translateCode()}
-          disabled={isTranslating || !editor.sourceCode}
+          disabled={isTranslating || (!editor.sourceCode && !siteExport)}
           className="btn btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
         >
           {isTranslating ? (

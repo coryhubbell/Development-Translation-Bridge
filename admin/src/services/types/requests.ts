@@ -14,6 +14,7 @@ export interface TranslateRequest {
 }
 
 export interface TranslateOptions {
+  site_filename?: string;
   preserveComments?: boolean;
   optimizeOutput?: boolean;
   includeMetadata?: boolean;

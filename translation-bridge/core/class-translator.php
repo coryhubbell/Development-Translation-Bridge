@@ -158,6 +158,17 @@ class DEVTB_Translator {
 				return false;
 			}
 
+			if ( in_array( $target_framework, [ 'gutenberg', 'bootstrap' ], true ) &&
+				( $site = DEVTB_Site_Migration::read( $content, $source_framework, $options ) ) !== null ) {
+				$export = DEVTB_Site_Migration::render( $site, $target_framework );
+				$this->stats['site'] = $export['report'];
+				$this->stats['route'] = 'site';
+				$this->stats['total_components'] = $export['components'];
+				$this->stats['successful'] = $export['components'];
+				$this->stats['processing_time'] = microtime( true ) - $start_time;
+				return $export['markup'];
+			}
+
 			// Check cache
 			if ( $this->enable_cache ) {
 				$cached = $this->get_from_cache( $content, $source_framework, $target_framework );

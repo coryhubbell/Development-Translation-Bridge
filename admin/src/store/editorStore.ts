@@ -20,6 +20,7 @@ import {
   RateLimitError,
 } from '@/services';
 import type { TranslationSummary } from '@/services';
+import type { SiteReport } from '@/services/types/responses';
 
 // Notification types
 export interface Notification {
@@ -32,6 +33,8 @@ export interface Notification {
 interface EditorStoreState {
   // Editor State
   editor: EditorState;
+  siteExport: File | null;
+  siteReport: SiteReport | null;
 
   // Persistence State
   currentTranslationId: number | null;
@@ -64,6 +67,7 @@ interface EditorStoreState {
   setSourceFramework: (framework: Framework) => void;
   setTargetFramework: (framework: Framework) => void;
   setSourceCode: (code: string) => void;
+  setSiteExport: (file: File | null) => void;
   setTranslatedCode: (code: string) => void;
   setIsDirty: (dirty: boolean) => void;
 
@@ -127,12 +131,28 @@ const defaultPreferences: UserPreferences = {
 // Generate unique notification ID
 const generateNotificationId = () => `notification-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
+async function readSiteExport(file: File): Promise<string> {
+  if (!/\.zip$/i.test(file.name)) return file.text();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const data = String(reader.result).split(',', 2)[1];
+      if (data) resolve('data:application/zip;base64,' + data);
+      else reject(new Error('Could not read the Elementor ZIP.'));
+    };
+    reader.onerror = () => reject(new Error('Could not read the Elementor ZIP.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export const useEditorStore = create<EditorStoreState>()(
   devtools(
     persist(
       (set, get) => ({
         // Initial State
         editor: defaultEditorState,
+        siteExport: null,
+        siteReport: null,
         currentTranslationId: null,
         saveStatus: 'idle',
         lastSavedAt: null,
@@ -153,17 +173,34 @@ export const useEditorStore = create<EditorStoreState>()(
         setSourceFramework: (framework) =>
           set((state) => ({
             editor: { ...state.editor, sourceFramework: framework, isDirty: true },
+            siteExport: null,
+            siteReport: null,
           })),
 
         setTargetFramework: (framework) =>
           set((state) => ({
             editor: { ...state.editor, targetFramework: framework, isDirty: true },
+            siteExport: ['gutenberg', 'bootstrap'].includes(framework) ? state.siteExport : null,
+            siteReport: null,
           })),
 
         setSourceCode: (code) =>
           set((state) => ({
             editor: { ...state.editor, sourceCode: code, isDirty: true },
+            siteReport: null,
           })),
+
+        setSiteExport: (file) => {
+          if (file && file.size > 10 * 1024 * 1024) {
+            get().showNotification('error', 'Choose a site export of 10 MB or smaller.');
+            return;
+          }
+          set((state) => ({
+            siteExport: file,
+            siteReport: null,
+            editor: { ...state.editor, sourceCode: '', translatedCode: '', isDirty: true },
+          }));
+        },
 
         setTranslatedCode: (code) =>
           set((state) => ({
@@ -288,8 +325,9 @@ export const useEditorStore = create<EditorStoreState>()(
         // Translation Actions
         translateCode: async () => {
           const { sourceCode, sourceFramework, targetFramework } = get().editor;
+          const { siteExport } = get();
 
-          if (!sourceCode.trim()) {
+          if (!siteExport && !sourceCode.trim()) {
             get().showNotification('warning', 'Please enter some code to translate');
             return;
           }
@@ -300,9 +338,14 @@ export const useEditorStore = create<EditorStoreState>()(
             const response = await translationService.translate({
               source: sourceFramework,
               target: targetFramework,
-              content: sourceCode,
+              content: siteExport ? await readSiteExport(siteExport) : sourceCode,
+              options: siteExport ? { site_filename: siteExport.name } : undefined,
             });
 
+            if (siteExport && (get().siteExport !== siteExport || get().editor.targetFramework !== targetFramework)) {
+              set({ isTranslating: false });
+              return;
+            }
             set((state) => ({
               editor: {
                 ...state.editor,
@@ -311,12 +354,13 @@ export const useEditorStore = create<EditorStoreState>()(
                 isDirty: true,
               },
               isTranslating: false,
+              siteReport: response.stats.site ?? null,
             }));
 
             get().showNotification('success', 'Translation successful!');
 
             // Optionally trigger auto-analysis after translation
-            if (get().preferences.enableRealTimeCorrections) {
+            if (!response.stats.site && get().preferences.enableRealTimeCorrections) {
               get().fetchCorrections(false);
             }
           } catch (error) {
@@ -391,6 +435,8 @@ export const useEditorStore = create<EditorStoreState>()(
               },
               currentTranslationId: translation.id,
               isLoading: false,
+              siteExport: null,
+              siteReport: null,
             }));
 
             get().showNotification('success', 'Translation loaded');
@@ -450,6 +496,8 @@ export const useEditorStore = create<EditorStoreState>()(
         reset: () =>
           set({
             editor: defaultEditorState,
+            siteExport: null,
+            siteReport: null,
             currentTranslationId: null,
             saveStatus: 'idle',
             lastSavedAt: null,

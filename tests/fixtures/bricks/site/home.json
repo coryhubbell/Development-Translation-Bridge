@@ -1,0 +1,37 @@
+{
+  "id": 1,
+  "name": "trial-home",
+  "title": "Home",
+  "type": "content",
+  "content": [
+    {
+      "id": "hero",
+      "name": "heading",
+      "settings": {
+        "text": "Bricks native heading"
+      }
+    },
+    {
+      "id": "guide",
+      "name": "text-link",
+      "settings": {
+        "text": "Read the field guide",
+        "link": {
+          "url": "/guide/"
+        }
+      }
+    },
+    {
+      "id": "form",
+      "name": "form",
+      "settings": {
+        "fields": [
+          {
+            "label": "Your phone"
+          }
+        ],
+        "submitButtonText": "Send request"
+      }
+    }
+  ]
+}

@@ -23,42 +23,15 @@ def _heading(text, **attrs):
     return _block("heading", {**attrs, "title": {"innerContent": _value(text)}})
 
 
-def _variable(identifier):
-    return "$variable(" + json.dumps({"type": "content", "value": {"name": identifier}}) + ")$"
-
-
 def _assignment(title, layout, *, included=(), excluded=(), default=False):
     return {"title": title, "default": default, "enabled": True, "use_on": list(included), "exclude_from": list(excluded),
             "layouts": {area: {"id": identifier, "enabled": enabled} for area, identifier, enabled in layout}}
 
 
 def test_divi_theme_packages_preserve_assignments_and_materialize_components(tmp_path, monkeypatch):
-    preset = {"title": {"decoration": {"font": {"font": {
-        "desktop": {"value": {"headingLevel": "h3", "size": _variable("scale")}},
-        "phone": {"value": {"size": "20px"}},
-    }}}}}
-    header = _heading(_variable("name"), modulePreset=["reference"])
-    component = _block("global-layout", {"globalModule": "90"},
-                       _block("global-slot", {"slotId": "hero-copy"}, _heading("Instance-only content")))
-    body = component + _block("post-content")
-    export = {"context": "et_theme_builder", "templates": [
-        _assignment("Default", [("header", 10, True)], default=True),
-        _assignment("All Posts", [("body", 20, True)], included=["singular:post_type:post:all"]),
-        _assignment("Excluded", [("body", 20, True), ("header", 10, False)],
-                    included=["search"], excluded=["singular:post_type:page:1"]),
-    ], "layouts": {
-        "10": {"post_type": "et_header_layout", "data": {"10": header}},
-        "20": {"post_type": "et_body_layout", "data": {"20": body}},
-    }, "presets": {"module": {"divi/heading": {"items": {"reference": {"attrs": preset}}}}},
-        "global_variables": [{"id": "name", "value": "Shared header"}, {"id": "scale", "value": "32px"}],
-    }
-    library = {"context": "et_builder", "components": {"90": {"post_content":
-        _heading("Shared component") + _block("global-slot", {"slotId": "hero-copy"}) +
-        _block("global-layout", {"globalModule": "91"})}, "91": {"post_content": _heading("Nested component")}}}
-    source = tmp_path / "theme-builder.json"
-    components = tmp_path / "components.json"
-    source.write_text(json.dumps(export))
-    components.write_text(json.dumps(library))
+    fixtures = Path(__file__).resolve().parents[1] / "fixtures" / "divi"
+    source = fixtures / "site-theme-builder.json"
+    components = fixtures / "site-components.json"
 
     for target, option in (("gutenberg", "--wordpress-package"), ("bootstrap", "--static-package")):
         output = tmp_path / target

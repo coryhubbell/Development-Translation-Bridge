@@ -273,6 +273,9 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 			$block_name  = 'core/html';
 			$attributes = [];
 		}
+		if ( in_array( $block_name, [ 'core/paragraph', 'core/heading', 'core/image', 'core/button' ], true ) ) {
+			$this->add_migration_class( $attributes, $component );
+		}
 
 		// Add content to attributes if needed
 		$attributes = $this->add_block_content( $block_name, $attributes, $component );
@@ -350,7 +353,7 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 
 		if ( $block_name === 'core/image' ) {
 			$url = $attrs['image_url'] ?? ( $attrs['src'] ?? ( $attrs['url'] ?? '' ) );
-			if ( ! empty( $url ) ) {
+			if ( ! empty( $url ) && empty( $attrs['_site_raster_media'] ) ) {
 				$attributes['url'] = $url;
 			}
 			$alt = $attrs['alt_text'] ?? ( $attrs['alt'] ?? '' );
@@ -465,12 +468,17 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 
 		switch ( $block_name ) {
 			case 'core/paragraph':
-				return $this->render_paragraph_html( $content );
+				$paragraph = $this->render_paragraph_html( $content );
+				$class = $component->get_attribute( '_site_style_class', '' );
+				return $class !== '' && str_starts_with( $paragraph, '<p>' )
+					? '<p class="' . esc_attr( $class ) . '">' . substr( $paragraph, 3 )
+					: $paragraph;
 
 			case 'core/heading':
 				$level = $this->parse_heading_level( $attrs['level'] ?? ( $attrs['header_size'] ?? 2 ) );
 				// `wp-block-heading` class is canonical since WP 6.3; without it 6.7+ marks the block invalid.
-				return '<h' . $level . $this->migration_anchor_attr( $component ) . ' class="wp-block-heading">' . esc_html( $content ) . '</h' . $level . '>';
+				return '<h' . $level . $this->migration_anchor_attr( $component ) . $this->migration_class_attr( 'wp-block-heading', $component )
+					. '>' . esc_html( $content ) . '</h' . $level . '>';
 
 			case 'core/button':
 				$url    = $attrs['url'] ?? ( $attrs['href'] ?? '#' );
@@ -482,7 +490,8 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 					? $content
 					: (string) ( $attrs['label'] ?? ( $attrs['text'] ?? ( $attrs['button_text'] ?? '' ) ) );
 				// `wp-element-button` is required by theme.json element-styling pipeline since WP 6.1.
-				return '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="' . esc_url( $url ) . '"' . $target . $rel . '>' . esc_html( $text ) . '</a></div>';
+				return '<div' . $this->migration_class_attr( 'wp-block-button', $component ) . '><a class="wp-block-button__link wp-element-button" href="'
+					. esc_url( $url ) . '"' . $target . $rel . '>' . esc_html( $text ) . '</a></div>';
 
 			case 'core/quote':
 				// `author` is the Elementor blockquote widget's citation field (parser passes through
@@ -503,7 +512,9 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 				$url = $attrs['image_url'] ?? ( $attrs['src'] ?? ( $attrs['url'] ?? '' ) );
 				$alt = $attrs['alt_text'] ?? ( $attrs['alt'] ?? '' );
 				$caption = ! empty( $attrs['caption'] ) ? '<figcaption class="wp-element-caption">' . esc_html( $attrs['caption'] ) . '</figcaption>' : '';
-				return '<figure class="wp-block-image"><img src="' . esc_url( $url ) . '" alt="' . esc_attr( $alt ) . '"/>' . $caption . '</figure>';
+				$embedded = ! empty( $attrs['_site_raster_media'] ) && is_string( $url ) && preg_match( '~^data:image/(?:png|jpeg|gif|webp|avif);base64,[a-zA-Z0-9+/=]+$~D', $url );
+				return '<figure' . $this->migration_class_attr( 'wp-block-image', $component ) . '><img src="'
+					. ( $embedded ? esc_attr( $url ) : esc_url( $url ) ) . '" alt="' . esc_attr( $alt ) . '"/>' . $caption . '</figure>';
 
 			case 'core/video':
 				$src = $attrs['src'] ?? ( $attrs['url'] ?? ( $attrs['video_url'] ?? '' ) );

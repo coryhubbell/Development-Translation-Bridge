@@ -6,7 +6,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage WPBakery
- * @version    5.5.0
+ * @version    5.6.0
  */
 
 class DEVTB_WPBakery_Advanced {

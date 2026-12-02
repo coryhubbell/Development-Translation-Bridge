@@ -219,9 +219,33 @@ In the theme's Visual Interface, choose **Oxygen 6** for native page JSON or
 Gutenberg or Bootstrap. WPBakery pages remain separate sections in export order
 with supported page CSS and responsive breakpoints. The authenticated REST
 response includes the page manifest and preflight report under `stats.site`.
-Use the standalone CLI for separate page files, WordPress import packages,
-offline Bootstrap sites, and manifest and preflight reports for the other
-builder site adapters.
+
+For a whole site, select the source framework and use **Open site export**.
+
+- **Elementor** and **Elementor 4** accept Website Template ZIP files.
+- **Divi 5** accepts Theme Builder JSON.
+- **Bricks** accepts native template JSON, Global Export ZIPs, and bundles with a route CSV.
+- **Kadence** accepts block HTML or text, WordPress pattern JSON, and ZIPs containing these documents.
+- **Beaver Builder** accepts WordPress WXR, Beaver Builder and Beaver Themer DAT or JSON layouts, and ZIPs containing those exports.
+- **Avada** accepts WordPress WXR, saved Builder shortcodes, and ZIPs containing those documents. The report lists Library sections and exported layout assignments.
+- **Thrive Architect** accepts native landing-page and content ZIPs, WordPress WXR, and saved editor HTML. The theme includes supported bundled raster media and reports integrations and styles that need destination setup.
+
+Select Gutenberg or Bootstrap and click **Translate**. The theme produces one
+result with a section per document and a downloadable site report. The report
+includes routes, layout assignments, asset references, and features that need
+destination setup. ZIP intake uses PHP ZIP. Keep uploads at or below 10 MB and
+within your server's request size limit.
+
+With the authenticated `/devtb/v2/translate` API, send ZIP files as
+`data:application/zip;base64,` followed by their base64 bytes in `content`.
+Send WXR, DAT, builder JSON, or saved builder markup as text in `content`. Provide
+`options.site_filename` to retain the source document name and select the site
+route for raw Kadence markup, flat Bricks JSON, Beaver layout registries, Avada shortcodes, or Thrive HTML.
+Use the original Beaver Themer filename so the theme can identify the layout
+type in default DAT bundles. The report includes Themer placement and
+source-dependent features for setup on the destination. For Divi components, supply
+companion export JSON text in `options.divi_components`. The standalone CLI
+writes separate page files, WordPress import packages, and offline Bootstrap bundles.
 
 ### Package an import for WordPress
 
@@ -981,6 +1005,7 @@ v4.3.1 → v4.3.3 notes: [v4.3.3 release](https://github.com/coryhubbell/Develop
 
 | Version | Date | Highlights |
 |---|---|---|
+| [v5.6.0](RELEASE_NOTES_V5.6.0.md) | | Whole-site WordPress conversion for Elementor, Divi, Bricks, Kadence, Beaver, Avada, and Thrive |
 | [v5.5.0](RELEASE_NOTES_V5.5.0.md) | | Native Elementor and Divi site packages, WordPress media localization, and block navigation ID remapping |
 | [v5.4.0](RELEASE_NOTES_V5.4.0.md) | | WordPress import and offline Bootstrap packages, plus native Oxygen 6 and WPBakery theme intake |
 | [v5.3.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.3.0) | 2026-12-02 | Native site export adapters with site manifests and preflight |
