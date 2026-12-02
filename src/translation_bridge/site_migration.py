@@ -1,5 +1,7 @@
 """Portable site output and migration preflight for native exports."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from html import escape, unescape
 from html.parser import HTMLParser
@@ -26,6 +28,7 @@ class SitePage:
     rebuild: list = field(default_factory=list)
     stylesheet: str = ""
     media_queries: list[str] = field(default_factory=list)
+    placement: dict | None = None
 
 
 @dataclass
@@ -66,7 +69,7 @@ def slugify(value: str) -> str:
 
 
 def _page_filename(page: SitePage) -> str:
-    if page.kind in {"header", "footer"}:
+    if page.kind in {"header", "footer"} and page.placement is None:
         return f"templates/{slugify(page.title) or 'layout'}.html"
     if page.route == "/":
         return "index.html"
@@ -104,7 +107,7 @@ def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dic
     for page in site.pages:
         output = _page_filename(page)
         for ref in (page.route, page.source_url):
-            if ref and page.kind not in {"header", "footer"}:
+            if ref and (page.kind not in {"header", "footer"} or page.placement is not None):
                 references[ref.rstrip("/") or "/"] = output
 
     files, records, preflight = {}, [], []
@@ -141,6 +144,8 @@ def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dic
             "source": page.member, "route": page.route, "source_url": page.source_url,
             "output": output,
         })
+        if page.placement is not None:
+            records[-1]["placement"] = page.placement
         if page.stylesheet:
             records[-1]["style_delivery"] = "embedded"
         preflight.append({
@@ -148,6 +153,8 @@ def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dic
             "generated_counts": counts, "shortfalls": shortfalls, "rebuild": page.rebuild,
             "unresolved_links": unresolved, "remote_images": remote_images,
         })
+        if page.placement is not None:
+            preflight[-1]["placement"] = page.placement
         if page.media_queries:
             preflight[-1]["media_queries"] = page.media_queries
         files[output] = markup

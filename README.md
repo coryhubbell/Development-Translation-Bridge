@@ -100,7 +100,7 @@ flowchart TD
 | `kadence` | Kadence Blocks 3.7.2 | Block markup | `kadence/*` blocks + `core/*` fallthrough |
 | `thrive` | Thrive Architect 10.8.10 | TCB HTML | `data-css` tokens + `tve_custom_style` |
 | `wpbakery` | WPBakery 8.7.3 | Shortcodes | `[vc_*]` |
-| `beaver-builder` | Beaver Builder 2.10.2 | JSON | |
+| `beaver-builder` | Beaver Builder and Beaver Themer | JSON, WXR, `.dat` | |
 | `avada` | Avada 7.15.3 | Shortcodes | `[fusion_*]` |
 
 ### Schema verification status
@@ -216,13 +216,15 @@ JSON exports as well as raw builder markup. A library export becomes one output
 document with its layouts in export order. Contact form labels and submit copy
 carry over as text for rebuilding the form on the destination.
 
-### Migrate Bricks, Kadence, and WPBakery exports
+### Migrate Bricks, Kadence, WPBakery, and Beaver exports
 
 ```bash
 ./devtb transform-site bricks gutenberg export.bricks.zip -o bricks-blocks
 ./devtb transform-site bricks bootstrap template.json -o bricks-html
 ./devtb transform-site kadence gutenberg ./kadence-pages/ -o kadence-blocks
 ./devtb transform-site wpbakery gutenberg wordpress-export.xml -o wpbakery-blocks
+./devtb transform-site beaver-builder gutenberg wordpress-export.xml -o beaver-blocks
+./devtb transform-site beaver-builder bootstrap templates-header.dat -o beaver-html
 ```
 
 Bricks accepts template JSON, multi-template ZIPs, and the global transfer ZIP.
@@ -235,6 +237,12 @@ the generated page CSS as WordPress post metadata or a matching `.css`
 file beside the shortcode file. A `wpbakery.css` file beside the input supplies
 shared CSS. The converter embeds supported design and visibility rules at
 their original viewport widths and lists unsupported CSS in preflight.
+
+For Beaver Builder and Beaver Themer, use a WordPress WXR export or native
+template `.dat` files, supplied individually or together in a directory.
+Nested layout content carries over, and Themer layouts are written under
+`templates/<type>/`. The manifest records exported placement rules. Preflight
+identifies fields, menus, conditions, and theme styling to recreate.
 
 These routes emit `site-manifest.json` and `preflight.json` alongside Gutenberg
 block markup or standalone Bootstrap pages. The manifest maps each source

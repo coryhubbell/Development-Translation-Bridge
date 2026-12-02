@@ -5,28 +5,16 @@ from html import unescape
 from pathlib import Path
 import re
 from urllib.parse import parse_qs, urlsplit
-from xml.etree import ElementTree
 
 from ..site_migration import ContentInventory, SiteExport, SitePage, slugify
 from .shortcodes import parse_shortcodes
+from .wordpress_export import ENCODED_CONTENT, attachment_urls, post_meta, read_wxr
 from .wpbakery import THEME_SHORTCODE, WPBakeryParser, _vc_link, design_classes
 from .wpbakery_styles import portable_styles
 
 
-_ENCODED = "{http://purl.org/rss/1.0/modules/content/}encoded"
 _POST_CSS = ("_wpb_shortcodes_custom_css", "_wpb_post_custom_css")
 _TAGS_TO_REBUILD = {"vc_raw_js", "vc_raw_html", "vc_basic_grid", "vc_masonry_grid", "vc_posts_slider"}
-
-
-def _children(node, name):
-    return node.findall(f"{{*}}{name}")
-
-
-def _meta(node) -> dict:
-    return {
-        meta.findtext("{*}meta_key", ""): meta.findtext("{*}meta_value", "")
-        for meta in _children(node, "postmeta")
-    }
 
 
 def _flatten(nodes: list):
@@ -76,24 +64,11 @@ def _page(member, title, route, content, css=(), source_url="", media=None, sour
 
 
 def _load_wxr(path: Path, global_css: str, member: str) -> list[SitePage]:
-    xml = path.read_bytes()
-    if re.search(rb"<!\s*(?:DOCTYPE|ENTITY)\b", xml.replace(b"\0", b""), flags=re.I):
-        raise ValueError("WordPress exports must not contain XML entity declarations")
-    root = ElementTree.fromstring(xml)
-    if root.tag != "rss" or root.find("channel/{*}wxr_version") is None:
-        raise ValueError(f"Expected a WordPress WXR export in {member}")
-    items = root.findall("channel/item")
-    attachments = {
-        item.findtext("{*}post_id", ""): {
-            "url": item.findtext("{*}attachment_url", ""),
-            "alt": _meta(item).get("_wp_attachment_image_alt", ""),
-        }
-        for item in items if item.findtext("{*}post_type") == "attachment"
-        and item.findtext("{*}attachment_url")
-    }
+    items = read_wxr(path, member)
+    attachments = attachment_urls(items)
     pages = []
     for item in items:
-        content = item.findtext(_ENCODED, "")
+        content = item.findtext(ENCODED_CONTENT, "")
         if not re.search(r"\[vc_\w+", content):
             continue
         if item.findtext("{*}post_type") not in ("post", "page"):
@@ -104,7 +79,7 @@ def _load_wxr(path: Path, global_css: str, member: str) -> list[SitePage]:
         permalink = urlsplit(url)
         plain = set(parse_qs(permalink.query)) & {"p", "page_id"}
         route = permalink.path if permalink.path and not plain else f"/{slug}/"
-        meta = _meta(item)
+        meta = post_meta(item)
         css = [global_css, *(meta.get(key, "") for key in _POST_CSS)]
         pages.append(_page(member, title, route, content, css, url, attachments,
                            item.findtext("{*}post_id", "")))

@@ -9,7 +9,9 @@ by ``position``.
 
 from __future__ import annotations
 
+from html import escape
 import json
+from urllib.parse import urlsplit
 from typing import Any, Dict, List, Optional, Union
 
 from translation_bridge.parsers.universal import (
@@ -19,6 +21,8 @@ from translation_bridge.parsers.universal import (
     extract_document_content,
 )
 from translation_bridge.transforms.registry import ParserRegistry
+
+_HEADING_TAGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 
 _STRUCTURAL_TYPES = {
     "row": "section",
@@ -58,6 +62,43 @@ _MODULE_TYPES = {
 }
 
 
+def beaver_nodes(data):
+    if isinstance(data, dict):
+        data = data.values()
+    elif not isinstance(data, list):
+        return []
+    return [node for node in data if isinstance(node, dict) and node.get("node")]
+
+
+def node_settings(node):
+    settings = node.get("settings")
+    return settings if isinstance(settings, dict) else {}
+
+
+def source_url(value):
+    value = value.strip() if isinstance(value, str) else ""
+    try:
+        scheme = urlsplit(value).scheme
+    except ValueError:
+        return ""
+    if scheme not in {"", "https", "http", "mailto", "tel"}:
+        return ""
+    return value
+
+
+def photo_url(settings):
+    if settings.get("photo_source") == "url":
+        return settings.get("photo_url") or settings.get("photo_src", "")
+    return settings.get("photo_src") or settings.get("photo_url", "")
+
+
+def _linked_html(content, href, target="", nofollow=""):
+    external = ' target="_blank"' if target == "_blank" else ""
+    rel = " ".join(filter(None, ("noopener" if external else "", "nofollow" if nofollow == "yes" else "")))
+    rel_attr = f' rel="{rel}"' if rel else ""
+    return f'<a href="{escape(href)}"{external}{rel_attr}>{content}</a>'
+
+
 @ParserRegistry.register(
     name="beaver_parser",
     framework="beaver-builder",
@@ -68,6 +109,9 @@ _MODULE_TYPES = {
 class BeaverParser:
     """Parse Beaver Builder JSON into a UniversalDocument."""
 
+    def __init__(self, portable=False):
+        self.portable = portable
+
     def parse_file(self, file_path: str) -> UniversalDocument:
         with open(file_path, "r", encoding="utf-8") as handle:
             return self.parse(json.load(handle))
@@ -76,12 +120,7 @@ class BeaverParser:
         if isinstance(data, str):
             data = json.loads(data)
 
-        if isinstance(data, dict):
-            nodes = [n for n in data.values() if isinstance(n, dict) and n.get("node")]
-        elif isinstance(data, list):
-            nodes = [n for n in data if isinstance(n, dict) and n.get("node")]
-        else:
-            return UniversalDocument()
+        nodes = beaver_nodes(data)
 
         by_parent: Dict[str, List[Dict[str, Any]]] = {}
         for node in nodes:
@@ -100,32 +139,89 @@ class BeaverParser:
         self, node: Dict[str, Any], by_parent: Dict[str, List[Dict[str, Any]]], is_inner: bool
     ) -> Optional[UniversalElement]:
         node_type = str(node.get("type", ""))
-        settings = node.get("settings") if isinstance(node.get("settings"), dict) else {}
+        settings = node_settings(node)
         node_id = str(node.get("node", ""))
+        module_type = str(settings.get("type", node_type))
+        children = by_parent.get(node_id, [])
+        structural = _STRUCTURAL_TYPES.get(node_type)
+        if self.portable and module_type == "box":
+            structural = "container"
 
-        if node_type in _STRUCTURAL_TYPES:
+        if structural:
             element = UniversalElement(
                 id=node_id,
-                el_type=_STRUCTURAL_TYPES[node_type],
+                el_type=structural,
                 settings={},
                 is_inner=is_inner,
             )
+            if self.portable and node_type == "column-group":
+                element.settings["_layout_grid"] = True
+            if node_type == "column":
+                try:
+                    size = float(settings.get("size", 100))
+                except (TypeError, ValueError):
+                    size = 100
+                if 0 < size < 100:
+                    element.settings["_column_size"] = size
         else:
-            module_type = str(settings.get("type", node_type))
             widget_type = _MODULE_TYPES.get(module_type, "text-editor")
+            if self.portable:
+                widget_type, widget_settings = self._portable_widget(module_type, widget_type, settings)
+            else:
+                widget_settings = self._widget_settings(widget_type, settings)
             element = UniversalElement(
                 id=node_id,
                 el_type="widget",
                 widget_type=widget_type,
-                settings=self._widget_settings(widget_type, settings),
+                settings=widget_settings,
                 is_inner=is_inner,
             )
 
-        for child in by_parent.get(node_id, []):
+        if self.portable and children and element.el_type == "widget":
+            element = UniversalElement(
+                id=node_id, el_type="container", elements=[element], is_inner=is_inner,
+            )
+        for child in children:
             child_el = self._parse_node(child, by_parent, True)
             if child_el:
                 element.elements.append(child_el)
         return element
+
+    def _portable_widget(self, module, widget, settings):
+        if module in {"rich-text", "icon"}:
+            return "text-editor", {"editor": str(settings.get("text") or "")}
+        if module == "heading":
+            if link := source_url(settings.get("link")):
+                tag = settings.get("tag")
+                tag = tag if tag in _HEADING_TAGS else "h2"
+                title = escape(str(settings.get("heading", "")))
+                body = _linked_html(title, link, settings.get("link_target"), settings.get("link_nofollow"))
+                return "html", {"html": f"<{tag}>{body}</{tag}>"}
+        if module == "photo":
+            url = source_url(photo_url(settings))
+            if url and (link := source_url(settings.get("link_url"))):
+                alt = escape(str(settings.get("alt", "")))
+                body = f'<img src="{escape(url)}" alt="{alt}" class="img-fluid">'
+                body = _linked_html(body, link, settings.get("link_url_target"), settings.get("link_url_nofollow"))
+                return "html", {"html": body}
+            if not url:
+                return self._placeholder(module, "Photo URL missing")
+            return widget, {"image": {"url": url, "alt": str(settings.get("alt", ""))}}
+        if module == "button":
+            settings = {**settings, "link": source_url(settings.get("link"))}
+        if module not in {"heading", "photo", "button", "separator", "html"}:
+            text = " ".join(
+                settings[key] for key in ("heading", "title", "text", "content", "description")
+                if isinstance(settings.get(key), str) and settings[key].strip()
+            )
+            return self._placeholder(module, text)
+        return widget, self._widget_settings(widget, settings)
+
+    @staticmethod
+    def _placeholder(module, body):
+        label = escape(str(module))
+        text = escape(str(body))
+        return "html", {"html": f'<div class="devtb-unconverted" data-devtb-source="beaver-builder:{label}">{text}</div>'}
 
     def _widget_settings(self, widget_type: str, settings: Dict[str, Any]) -> Dict[str, Any]:
         out: Dict[str, Any] = {}
@@ -133,7 +229,7 @@ class BeaverParser:
         if widget_type == "heading":
             out["title"] = str(settings.get("heading", ""))
             tag = str(settings.get("tag", "h2"))
-            out["header_size"] = tag if tag.startswith("h") else "h2"
+            out["header_size"] = tag if tag in _HEADING_TAGS else "h2"
         elif widget_type == "text-editor":
             import re
 

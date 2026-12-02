@@ -269,6 +269,9 @@ class BootstrapConverter:
         elif content_width == "full" or stretch_section:
             class_parts.append("section-full-width")
 
+        if settings.get("_layout_grid"):
+            class_parts.extend(("row", "g-0"))
+
         # Background handling - gradient, image, video, or solid
         bg_type = settings.get("background_background", "")
         if bg_type == "gradient":
