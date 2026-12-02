@@ -298,6 +298,10 @@ class DEVTB_API_V2 {
             if ( $ai_ready ) {
                 $options['ai_ready'] = true;
             }
+            $request_options = $request->get_param( 'options' );
+            if ( is_array( $request_options ) && isset( $request_options['divi_components'] ) ) {
+                $options['divi_components'] = $request_options['divi_components'];
+            }
 
             // Perform translation. `universal` on either side selects the
             // canonical interchange document (RFC 5.0, Phase 2).

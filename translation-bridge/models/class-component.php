@@ -299,7 +299,7 @@ class DEVTB_Component {
 		}
 
 		$site_settings = array_intersect_key( $this->attributes, array_flip(
-			[ '_semantic_tag', '_element_id', '_site_style_class' ]
+			[ '_semantic_tag', '_element_id', '_site_style_class', '_site_raster_media' ]
 		) );
 		if ( isset( $this->attributes['column_width'] ) ) {
 			$site_settings['_column_size'] = $this->attributes['column_width'];

@@ -127,6 +127,9 @@ class DEVTB_Universal {
 				$attributes[ $key ] = $settings[ $key ];
 			}
 		}
+		if ( $type === 'image' && ( $settings['_site_raster_media'] ?? false ) === true ) {
+			$attributes['_site_raster_media'] = true;
+		}
 		if ( $type === 'row' && isset( $attributes['_semantic_tag'] ) ) {
 			$type = 'container';
 		}

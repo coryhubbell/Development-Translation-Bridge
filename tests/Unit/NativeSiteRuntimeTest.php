@@ -24,6 +24,81 @@ class NativeSiteRuntimeTest extends TestCase {
 	}
 
 	#[DataProvider( 'targets' )]
+	public function testElementorWebsiteTemplateKeepsItsMixedPagesAndSharedDesign( string $target ): void {
+		if ( ! class_exists( ZipArchive::class ) ) {
+			$this->markTestSkipped( 'The Elementor ZIP route requires PHP ZIP.' );
+		}
+		$kit = self::fixture( 'elementor/mixed-elementor-4.4.2-kit.zip' );
+		$translator = new DEVTB_Translator();
+		$output = $translator->translate( 'data:application/zip;base64,' . base64_encode( $kit ), 'elementor', $target );
+		$this->assertIsString( $output );
+		foreach ( [ 'Legacy welcome', 'Atomic welcome', 'Legacy details', 'Atomic field guide', 'Elementor kit reference image',
+			'devtb-el-class-e-gc-bridge-title', 'font-weight: 700', 'font-size: 36px', 'font-size: 24px' ] as $text ) {
+			$this->assertStringContainsString( $text, $output );
+		}
+		$this->assertStringContainsString( 'id="details"', $output );
+		$this->assertStringContainsString( $target === 'bootstrap' ? 'href="#details"' : '/field-guide/?from=kit#details', $output );
+		$site = $translator->get_stats()['site'];
+		$this->assertSame( [ 'framework' => 'elementor', 'format' => 'website-template', 'version' => '4.4.2' ], $site['manifest']['source'] );
+		$this->assertSame( [ '/field-guide/', '/' ], array_column( $site['manifest']['pages'], 'route' ) );
+		$this->assertSame( [ 'field-guide.html', 'index.html' ], array_column( $site['manifest']['pages'], 'output' ) );
+		$this->assertSame( [ 'elementor-variables' => 2, 'elementor-classes' => 1, 'elementor-default-styles' => 1 ],
+			array_column( $site['manifest']['dependencies'], 'count', 'type' ) );
+		$this->assertNotEmpty( $site['preflight']['pages'][1]['remote_images'] );
+		foreach ( $site['preflight']['pages'] as $page ) {
+			$this->assertSame( [], (array) $page['shortfalls'] );
+		}
+		$this->assertNotFalse( $translator->translate( self::fixture( 'elementor/mixed-legacy-atomic.json' ), 'elementor', $target ) );
+		$this->assertArrayNotHasKey( 'site', $translator->get_stats() );
+	}
+
+	#[DataProvider( 'targets' )]
+	public function testDiviThemeBuilderSharesLayoutsDesignAndComponents( string $target ): void {
+		$translator = new DEVTB_Translator();
+		$output = $translator->translate( self::fixture( 'divi/site-theme-builder.json' ), 'divi-5', $target, [
+			'divi_components' => self::fixture( 'divi/site-components.json' ),
+		] );
+		$this->assertIsString( $output );
+		foreach ( [ 'Shared header', 'font-size: 32px', 'font-size: 20px', 'Shared component', 'Instance-only content',
+			'Nested component', 'data-devtb-dynamic="post-content"' ] as $text ) {
+			$this->assertStringContainsString( $text, $output );
+		}
+		$this->assertLessThan( strpos( $output, 'Instance-only content' ), strpos( $output, 'Shared component' ) );
+		$this->assertLessThan( strpos( $output, 'Nested component' ), strpos( $output, 'Instance-only content' ) );
+		$site = $translator->get_stats()['site'];
+		$this->assertCount( $target === 'gutenberg' ? 5 : 3, $site['manifest']['pages'] );
+		$this->assertSame( [ 'header' => '10', 'body' => '20' ], $site['manifest']['template_assignments'][1]['resolved_layouts'] );
+		$this->assertSame( [ 'single-post' ], $site['manifest']['template_assignments'][1]['wordpress_templates'] );
+		$this->assertArrayNotHasKey( 'header', $site['manifest']['template_assignments'][2]['resolved_layouts'] );
+		$this->assertSame( [ 'Excluded' ], array_column( $site['preflight']['issues'], 'template' ) );
+		$this->assertSame( [ '90' => 1, '91' => 1 ], (array) $site['manifest']['dependencies'][1]['components'] );
+	}
+
+	public function testElementorRejectsInvalidZipAndLocalizesBundledRaster(): void {
+		if ( ! class_exists( ZipArchive::class ) ) {
+			$this->markTestSkipped( 'The Elementor ZIP route requires PHP ZIP.' );
+		}
+		$translator = new DEVTB_Translator();
+		$this->assertFalse( $translator->translate( 'data:application/zip;base64,broken', 'elementor', 'bootstrap' ) );
+		$path = tempnam( sys_get_temp_dir(), 'devtb-test-' );
+		try {
+			file_put_contents( $path, self::fixture( 'elementor/mixed-elementor-4.4.2-kit.zip' ) );
+			$archive = new ZipArchive();
+			$this->assertTrue( $archive->open( $path ) );
+			$png = self::fixture( 'elementor/mixed-kit-image.png' );
+			$archive->addFromString( 'wp-content/uploads/2026/12/bridge-kit-image-2.png', $png );
+			$archive->close();
+			$output = $translator->translate( file_get_contents( $path ), 'elementor', 'gutenberg' );
+			$this->assertIsString( $output );
+			$this->assertStringContainsString( 'src="data:image/png;base64,' . base64_encode( $png ), $output );
+			$this->assertStringContainsString( 'alt="Elementor kit reference image"', $output );
+			$this->assertSame( hash( 'sha256', $png ), $translator->get_stats()['site']['manifest']['assets'][0]['sha256'] );
+		} finally {
+			unlink( $path );
+		}
+	}
+
+	#[DataProvider( 'targets' )]
 	public function testNativeOxygenRetainsSemanticContent( string $target ): void {
 		$native = self::fixture( 'oxygen6/oxygen-6.2.3-page-meta.json' );
 		$translator = new DEVTB_Translator();

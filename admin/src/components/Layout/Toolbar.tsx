@@ -9,6 +9,7 @@ import { useEditorStore } from '@/store/editorStore';
 function Toolbar() {
   const {
     editor,
+    siteExport,
     translateCode,
     isTranslating,
     reset,
@@ -132,7 +133,7 @@ function Toolbar() {
         {/* Translate Button */}
         <button
           onClick={() => translateCode()}
-          disabled={isTranslating || !editor.sourceCode}
+          disabled={isTranslating || (!editor.sourceCode && !siteExport)}
           className="btn btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
         >
           {isTranslating ? (

@@ -1,0 +1,11 @@
+{
+  "context": "et_builder",
+  "components": {
+    "90": {
+      "post_content": "<!-- wp:divi/heading {\"title\": {\"innerContent\": {\"desktop\": {\"value\": \"Shared component\"}}}} /--><!-- wp:divi/global-slot {\"slotId\": \"hero-copy\"} /--><!-- wp:divi/global-layout {\"globalModule\": \"91\"} /-->"
+    },
+    "91": {
+      "post_content": "<!-- wp:divi/heading {\"title\": {\"innerContent\": {\"desktop\": {\"value\": \"Nested component\"}}}} /-->"
+    }
+  }
+}

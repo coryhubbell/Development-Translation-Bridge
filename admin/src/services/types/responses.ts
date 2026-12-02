@@ -29,6 +29,12 @@ export interface TranslationStats {
   elements_translated: number;
   elements_skipped: number;
   warnings: string[];
+  site?: SiteReport;
+}
+
+export interface SiteReport {
+  manifest: { pages: Array<{ id: string; title: string; route?: string; anchor: string }> };
+  preflight: { issues?: Array<{ type: string; reason: string }> };
 }
 
 export interface BatchTranslateResponse {

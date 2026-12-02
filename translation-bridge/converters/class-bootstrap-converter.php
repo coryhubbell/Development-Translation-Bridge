@@ -113,7 +113,7 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 
 		$attributes = [
 			'type'  => $component->get_attribute( 'type', 'button' ),
-			'class' => implode( ' ', $classes ),
+			'class' => trim( implode( ' ', $classes ) . ' ' . $component->get_attribute( '_site_style_class', '' ) ),
 		];
 
 		// URL (for link-style buttons)
@@ -336,7 +336,10 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 	 */
 	private function convert_heading( DEVTB_Component $component ): string {
 		$level = $component->get_attribute( 'level', 2 );
-		$tag = 'h' . min( 6, max( 1, $level ) );
+		if ( is_string( $level ) && preg_match( '/^h([1-6])$/iD', $level, $match ) ) {
+			$level = (int) $match[1];
+		}
+		$tag = 'h' . ( is_numeric( $level ) ? min( 6, max( 1, (int) $level ) ) : 2 );
 
 		$classes = [];
 
@@ -353,10 +356,11 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 		}
 
 		$attributes = [];
+		$classes[] = $component->get_attribute( '_site_style_class', '' );
 		if ( isset( $component->attributes['_element_id'] ) ) {
 			$attributes['id'] = $component->attributes['_element_id'];
 		}
-		if ( ! empty( $classes ) ) {
+		if ( array_filter( $classes ) ) {
 			$attributes['class'] = implode( ' ', $classes );
 		}
 
@@ -394,7 +398,8 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 		}
 
 		$attributes = [];
-		if ( ! empty( $classes ) ) {
+		$classes[] = $component->get_attribute( '_site_style_class', '' );
+		if ( array_filter( $classes ) ) {
 			$attributes['class'] = implode( ' ', $classes );
 		}
 
@@ -417,12 +422,10 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 	 * @return string Image HTML.
 	 */
 	private function convert_image( DEVTB_Component $component ): string {
-		$classes = [ 'img-fluid' ]; // Responsive by default
-
 		$attributes = [
 			'src'   => $component->get_attribute( 'image_url', '' ),
 			'alt'   => $component->get_attribute( 'alt_text', '' ),
-			'class' => implode( ' ', $classes ),
+			'class' => trim( 'img-fluid ' . $component->get_attribute( '_site_style_class', '' ) ),
 		];
 
 		// Title

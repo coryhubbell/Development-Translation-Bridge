@@ -219,9 +219,20 @@ In the theme's Visual Interface, choose **Oxygen 6** for native page JSON or
 Gutenberg or Bootstrap. WPBakery pages remain separate sections in export order
 with supported page CSS and responsive breakpoints. The authenticated REST
 response includes the page manifest and preflight report under `stats.site`.
-Use the standalone CLI for separate page files, WordPress import packages,
-offline Bootstrap sites, and manifest and preflight reports for the other
-builder site adapters.
+
+For a whole site, choose **Elementor** or **Elementor 4** and open its
+Website Template ZIP, or choose **Divi 5** and open the Theme Builder JSON.
+Select Gutenberg or Bootstrap and click **Translate**. The theme produces
+one result with a section per document and a downloadable site report.
+The report includes routes, layout assignments, bundled images, and features
+that need destination setup. Elementor ZIP intake uses the PHP ZIP extension.
+Keep uploads at or below 10 MB and within your server's request size limit.
+
+With the authenticated `/devtb/v2/translate` API, send the Elementor ZIP as
+`data:application/zip;base64,` followed by its base64 bytes in `content`.
+Send Divi's JSON as text in `content`. For Divi components, supply companion
+export JSON text in `options.divi_components`. Use the standalone CLI to write
+separate page files, WordPress import packages, and offline Bootstrap bundles.
 
 ### Package an import for WordPress
 
