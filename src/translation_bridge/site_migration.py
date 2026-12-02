@@ -101,7 +101,7 @@ def _rewrite_site_links(markup: str, references: dict[str, str], output: str) ->
     return _HREF.sub(rewrite, markup)
 
 
-def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dict, dict]:
+def _prepare_output(site: SiteExport, target: str, converter, *, static_package=False) -> tuple[dict, dict, dict]:
     if not site.pages:
         raise ValueError("Export contains no convertible pages or templates")
 
@@ -127,7 +127,7 @@ def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dic
             markup = converter.convert(page.document.to_dict())
             if not isinstance(markup, str) or not markup.strip():
                 raise ValueError(f"Converter returned no {target} markup for {page.member}")
-        if target == "bootstrap":
+        if target == "bootstrap" and not static_package:
             markup = _rewrite_site_links(markup, references, output)
         if page.stylesheet:
             style = f"<style>\n{page.stylesheet}\n</style>"
@@ -184,9 +184,12 @@ def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dic
 def convert_site(
     site: SiteExport, target: str, converter, output: Path, dry_run=False, *,
     wordpress_package: bool = False, block_theme: Path | None = None,
+    static_package: bool = False, asset_dir: Path | None = None,
 ) -> dict:
     """Convert in memory before publishing a new bundle with its two reports."""
-    files, manifest, report = _prepare_output(site, target, converter)
+    if static_package and target != "bootstrap":
+        raise ValueError("Static packages require Bootstrap output")
+    files, manifest, report = _prepare_output(site, target, converter, static_package=static_package)
     package_files = {}
     if wordpress_package:
         from .wordpress_package import build_wordpress_package
@@ -196,6 +199,12 @@ def convert_site(
         package_files, details, issues = build_wordpress_package(site, files, manifest["pages"], block_theme)
         manifest["wordpress_package"] = report["wordpress_package"] = details
         report["issues"].extend(issues)
+    if static_package:
+        from .static_package import build_static_package
+
+        package_files, details, issues = build_static_package(site, files, manifest["pages"], report, asset_dir)
+        manifest["static_package"] = report["static_package"] = details
+        report["issues"].extend(issues)
     if dry_run:
         return report
 
@@ -203,7 +212,7 @@ def convert_site(
     files["preflight.json"] = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
     bundle = {name: content.encode("utf-8") for name, content in files.items()}
     if bundle.keys() & package_files.keys() or (bundle.keys() | package_files.keys()) & site.assets.keys():
-        raise ValueError("Bundled media or WordPress package conflicts with a site output")
+        raise ValueError("Bundled media or package files conflict with a site output")
     bundle.update(package_files)
     bundle.update(site.assets)
     if output.exists():

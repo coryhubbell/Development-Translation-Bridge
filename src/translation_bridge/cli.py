@@ -513,6 +513,13 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
         print_error("WordPress import packages require Gutenberg output")
         return 1
 
+    if args.asset_dir and not args.static_package:
+        print_error("--asset-dir requires --static-package")
+        return 1
+    if args.static_package and target != "bootstrap":
+        print_error("Static packages require Bootstrap output")
+        return 1
+
     if source in ("wordpress", "gutenberg") and input_path.is_file():
         if input_path.suffix.lower() != ".xml" or target != "gutenberg":
             print_error("WordPress site imports use a content WXR input and Gutenberg output. "
@@ -555,8 +562,8 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
 
         return _transform_native_site(load_thrive_site, input_path, output_dir, args)
 
-    if args.wordpress_package:
-        print_error("WordPress import packages require a supported native site export")
+    if args.wordpress_package or args.static_package:
+        print_error("Migration packages require a supported native site export")
         return 1
 
     is_zip = input_path.suffix.lower() == ".zip"
@@ -588,6 +595,8 @@ def _transform_native_site(loader, input_path: Path, output_dir: Path, args: arg
             site, target, get_converter_for_framework(target), output_dir, args.dry_run,
             wordpress_package=args.wordpress_package,
             block_theme=Path(args.block_theme) if args.block_theme else None,
+            static_package=args.static_package,
+            asset_dir=Path(args.asset_dir) if args.asset_dir else None,
         )
         if args.dry_run:
             print(json.dumps(report, indent=2, ensure_ascii=False))
@@ -597,6 +606,8 @@ def _transform_native_site(loader, input_path: Path, output_dir: Path, args: arg
             print_info(f"Preflight: {output_dir / 'preflight.json'}")
             if "wordpress_package" in report:
                 print_info(f"WordPress import: {output_dir / report['wordpress_package']['instructions']}")
+            if "static_package" in report:
+                print_info(f"Redirect map: {output_dir / report['static_package']['redirects']}")
             if report["issues"] or report["dependencies"] or any(
                 page["rebuild"] or page["shortfalls"] or page["unresolved_links"] or page["remote_images"]
                 for page in report["pages"]
@@ -1194,6 +1205,9 @@ For more information, visit: https://github.com/coryhubbell/development-translat
     site_parser.add_argument("--wordpress-package", action="store_true",
                              help="Add an importable WXR file and block theme to Gutenberg output")
     site_parser.add_argument("--block-theme", help="Package an existing Site Editor theme ZIP")
+    site_parser.add_argument("--static-package", action="store_true",
+                             help="Bundle Bootstrap runtime files, media and redirect mapping")
+    site_parser.add_argument("--asset-dir", help="Read referenced media from this local directory")
 
     site_parser.add_argument(
         "-n", "--dry-run", action="store_true", help="Preview without writing"

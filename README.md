@@ -242,6 +242,30 @@ Pages converted from other builders import as drafts. Follow
 Keep Rewrite URLs enabled when importing. The report identifies assets and
 template assignments that need attention.
 
+### Build an offline Bootstrap site
+
+```bash
+./devtb transform-site oxygen-6 bootstrap export.xml --static-package --asset-dir media-mirror -o static-site
+python3 -m http.server --bind 127.0.0.1 --directory static-site 8000
+```
+
+The output directory contains the HTML, Bootstrap 5.3.9 CSS and JavaScript,
+Font Awesome Free icon fonts and licenses, and any media bundled by the
+source export. With `--asset-dir`,
+the command also copies referenced images, audio, video, captions, and fonts
+from a local mirror. Keep their URL paths in that directory. For example,
+`/wp-content/uploads/photo.jpg` can be supplied as
+`media-mirror/wp-content/uploads/photo.jpg`. Keep media for different hosts
+under their hostnames if the paths overlap.
+
+The command rewrites internal links for the package, preserves query strings
+and anchors, and writes `redirects.json` for use in your host's redirect
+configuration. Its `to` paths are relative to the deployment root and the
+`from` values include known legacy routes and source URLs. Preflight reports
+missing links, anchors, and media. Missing media and source embeds are
+identified for review so the package can be previewed without contacting the
+source site.
+
 ### Migrate native site exports
 
 Run these commands from the standalone Python CLI in the repository. The

@@ -13,6 +13,7 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 - Convert WPBakery WXR in the WordPress theme with scoped responsive CSS and a page manifest and preflight report.
 - Package Gutenberg site migrations as a WordPress WXR and installable block theme. Pair a native WordPress content export with its separate Site Editor theme ZIP.
+- Package Bootstrap site migrations with a local runtime, icon fonts, referenced media, and redirect mapping. Check links and anchors and list media that could not be bundled.
 
 ### Fixed
 
