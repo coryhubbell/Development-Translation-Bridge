@@ -273,6 +273,22 @@ Run these commands from the standalone Python CLI in the repository. The
 WordPress theme ZIP provides the Visual Interface and REST page translator.
 See the [v5.3.0 release notes](RELEASE_NOTES_V5.3.0.md) for source coverage.
 
+For a native Elementor website template, export **Content** and **Settings &
+Configurations** together. The CLI reads the per-page documents and shared
+design definitions in the ZIP or its unpacked directory. One kit can include
+both legacy widgets and Atomic elements.
+
+```bash
+./devtb transform-site elementor gutenberg kit.zip --wordpress-package -o kit-wordpress
+./devtb transform-site elementor bootstrap kit.zip --static-package --asset-dir media-mirror -o kit-bootstrap
+```
+
+Both packages carry supported Atomic class styles, color, size and font
+variables, and default heading and paragraph styles. Unsupported rules,
+missing classes, and features such as dynamic widgets are recorded in preflight
+when detected. The WordPress import keeps source image URLs for review. Give
+the offline Bootstrap package a local mirror for images absent from the ZIP.
+
 ```bash
 ./devtb transform-site bricks gutenberg export.bricks.zip -o bricks-blocks
 ./devtb transform-site bricks bootstrap template.json -o bricks-html

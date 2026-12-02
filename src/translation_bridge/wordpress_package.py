@@ -17,6 +17,7 @@ from .site_migration import SiteExport, _HREF, slugify
 
 _ORIGIN = "https://translation-bridge.invalid"
 _THEME_SLUG = "translation-bridge-migration"
+_BUTTON_BLOCK = re.compile(r'(<!--\s+wp:button\s+)(\{[^\n]*?\})(\s+-->)')
 _NAMESPACES = {
     "content": "http://purl.org/rss/1.0/modules/content/",
     "dc": "http://purl.org/dc/elements/1.1/",
@@ -170,21 +171,38 @@ def _reference_key(parsed) -> tuple:
 
 
 def _rewrite_links(markup: str, links: dict) -> str:
-    def rewrite(match: re.Match) -> str:
-        value = unescape(match["url"])
+    def destination_url(value: str) -> str | None:
         if value.startswith("#"):
-            return match[0]
+            return None
         parsed = urlsplit(value)
-        destination = links.get(_reference_key(parsed))
+        key = _reference_key(parsed)
+        destination = links.get(key)
         if destination is None:
-            return match[0]
+            return None
         query = parsed.query
-        if _reference_key(parsed)[-1]:
+        if key[-1]:
             query = "&".join(part for part in query.split("&") if part.split("=", 1)[0] not in {"p", "page_id"})
-        url = urlunsplit(("https", "translation-bridge.invalid", destination, query, parsed.fragment))
-        return f'href="{escape(url, quote=True)}"'
+        return urlunsplit(("https", "translation-bridge.invalid", destination, query, parsed.fragment))
 
-    return _HREF.sub(rewrite, markup)
+    def rewrite_href(match: re.Match) -> str:
+        url = destination_url(unescape(match["url"]))
+        return f'href="{escape(url, quote=True)}"' if url else match[0]
+
+    def rewrite_button(match: re.Match) -> str:
+        try:
+            attributes = json.loads(match[2])
+        except json.JSONDecodeError:
+            return match[0]
+        source = attributes.get("url")
+        if isinstance(source, str) and (url := destination_url(source)):
+            attributes["url"] = url
+            serialized = json.dumps(attributes, ensure_ascii=True, separators=(",", ":"))
+            for character, escaped in (("--", r"\u002d\u002d"), ("<", r"\u003c"), (">", r"\u003e"), ("&", r"\u0026")):
+                serialized = serialized.replace(character, escaped)
+            return match[1] + serialized + match[3]
+        return match[0]
+
+    return _BUTTON_BLOCK.sub(rewrite_button, _HREF.sub(rewrite_href, markup))
 
 
 def _add(parent, key, value):

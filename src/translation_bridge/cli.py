@@ -562,17 +562,26 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
 
         return _transform_native_site(load_thrive_site, input_path, output_dir, args)
 
-    if args.wordpress_package or args.static_package:
-        print_error("Migration packages require a supported native site export")
-        return 1
-
     is_zip = input_path.suffix.lower() == ".zip"
     is_export_kit = input_path.is_dir() and _is_export_kit(input_path)
     if source in ("elementor", "elementor-4", "elementor4", "elementor-atomic") and (is_zip or is_export_kit):
+        if target in ("gutenberg", "bootstrap"):
+            from .parsers.elementor_kit import load_elementor_kit
+
+            result = _transform_native_site(load_elementor_kit, input_path, output_dir, args)
+            if result is not None:
+                return result
+        if args.wordpress_package or args.static_package:
+            print_error("Elementor migration packages require a native website template export")
+            return 1
         return _transform_site_export(
             source, target, input_path, output_dir,
             dry_run=args.dry_run, debug=args.debug
         )
+    if args.wordpress_package or args.static_package:
+        print_error("Migration packages require a supported native site export")
+        return 1
+
     if not input_path.is_dir():
         print_error(f"No site export adapter for {source} and {input_path.suffix or 'this input'}")
         return 1
@@ -582,7 +591,7 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
     )
 
 
-def _transform_native_site(loader, input_path: Path, output_dir: Path, args: argparse.Namespace) -> int:
+def _transform_native_site(loader, input_path: Path, output_dir: Path, args: argparse.Namespace) -> int | None:
     from .site_migration import convert_site
 
     target = args.target.lower()
@@ -591,6 +600,8 @@ def _transform_native_site(loader, input_path: Path, output_dir: Path, args: arg
         return 1
     try:
         site = loader(input_path)
+        if site is None:
+            return None
         report = convert_site(
             site, target, get_converter_for_framework(target), output_dir, args.dry_run,
             wordpress_package=args.wordpress_package,

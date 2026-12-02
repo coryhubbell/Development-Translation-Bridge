@@ -312,13 +312,21 @@ class GutenbergConverter:
         attrs.update(self._denormalize_settings(settings))
         # `wp-block-heading` is canonical since WP 6.3.
         anchor = f' id="{escape(attrs["anchor"])}"' if isinstance(settings.get("_element_id"), str) and attrs.get("anchor") else ""
-        html = f'<h{level} class="wp-block-heading"{anchor}>{escape(str(title))}</h{level}>'
+        classes = "wp-block-heading"
+        if site_class := settings.get("_site_style_class"):
+            attrs["className"] = " ".join(filter(None, (attrs.get("className"), site_class)))
+            classes += " " + escape(attrs["className"])
+        html = f'<h{level} class="{classes}"{anchor}>{escape(str(title))}</h{level}>'
         return self._build_block("core/heading", attrs, html)
 
     def _build_paragraph_block(self, settings: Dict[str, Any], content: str = "") -> str:
         text = content or settings.get("editor", settings.get("text", ""))
+        site_class = settings.get("_site_style_class")
         if self._should_preserve_rich_text_as_html_block(text):
-            return self._build_block("core/html", {}, str(text).strip())
+            rich_text = str(text).strip()
+            if site_class:
+                rich_text = f'<div class="{escape(site_class)}">{rich_text}</div>'
+            return self._build_block("core/html", {}, rich_text)
 
         attrs = self._denormalize_settings(settings)
         align = settings.get("align") or settings.get("text_align")
@@ -327,6 +335,12 @@ class GutenbergConverter:
             # full/wide alignment in canonical 6.5+ schema).
             attrs["textAlign"] = align
         html = self._render_paragraph_html(text)
+        if site_class:
+            attrs["className"] = " ".join(filter(None, (attrs.get("className"), site_class)))
+            if html.startswith("<p>"):
+                html = f'<p class="{escape(attrs["className"])}">{html[3:]}'
+            else:
+                return self._build_block("core/html", {}, f'<div class="{escape(attrs["className"])}">{html}</div>')
         return self._build_block("core/paragraph", attrs, html)
 
     def _build_image_block_from_settings(self, settings: Dict[str, Any]) -> str:
