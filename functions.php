@@ -6,7 +6,7 @@
  * admin interface integration.
  *
  * @package    DevelopmentTranslation_Bridge
- * @version    5.1.1
+ * @version    5.2.0
  * @license    GPL-2.0+
  */
 
@@ -16,7 +16,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Define theme constants
-define('DEVTB_THEME_VERSION', '5.1.1');
+define('DEVTB_THEME_VERSION', '5.2.0');
 define('DEVTB_ROOT', get_template_directory());
 define('DEVTB_THEME_DIR', get_template_directory());
 define('DEVTB_THEME_URL', get_template_directory_uri());

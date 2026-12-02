@@ -7,8 +7,8 @@ Kadence, Thrive, Bootstrap, plus native support for the ground-up rewrites
 (DIVI 5, Elementor 4 Atomic Editor, Oxygen 6).
 
 [![CI](https://github.com/coryhubbell/Development-Translation-Bridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/coryhubbell/Development-Translation-Bridge/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-5.1.1-blue.svg)](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.1.1)
-[![Status](https://img.shields.io/badge/status-production--ready-success.svg)](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.1.1)
+[![Version](https://img.shields.io/badge/version-5.2.0-blue.svg)](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.2.0)
+[![Status](https://img.shields.io/badge/status-production--ready-success.svg)](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.2.0)
 [![PHP](https://img.shields.io/badge/PHP-8.1%2B-777BB4.svg)](#requirements)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](#requirements)
 [![License](https://img.shields.io/badge/license-GPL--2.0%2B-green.svg)](LICENSE)
@@ -542,10 +542,10 @@ detailed notes for major releases live at [`RELEASE_NOTES_V*.md`](.) and in
 
 ---
 
-## Current release: v5.1.1
+## Current release (v5.2.0)
 
-v5.1.1 refreshes the WordPress admin dependencies and verifies the packaged theme
-on WordPress 7.1.5. See [the release notes](RELEASE_NOTES_V5.1.1.md).
+v5.2.0 preserves mixed legacy and Atomic Elementor content and converts native
+Divi 4 and Divi 5 page and library exports. See [the release notes](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.2.0).
 
 **v5.1.0 closes the deprecation window and ships `transform-all`.** One
 command now fans a page out to every other framework with a per-target
@@ -831,7 +831,8 @@ v4.3.1 → v4.3.3 notes: [v4.3.3 release](https://github.com/coryhubbell/Develop
 
 | Version | Date | Highlights |
 |---|---|---|
-| [v5.1.1](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.1.1) **(latest)** | — | Admin dependency remediation and package verification on WordPress 7.1.5 |
+| [v5.2.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.2.0) **(latest)** | 2026-12-02 | Mixed Elementor preservation and native Divi 4 and Divi 5 exports |
+| [v5.1.1](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.1.1) | 2026-12-02 | Admin dependency remediation and package verification on WordPress 7.1.5 |
 | [v5.1.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.1.0) | 2026-07-04 | `transform-all` fan-out with per-target fidelity; translate/translate-all removed on schedule |
 | [v5.0.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.0.0) | 2026-07-04 | RFC 5.0 complete — one schema, two conforming runtimes; v3 mapping engine removed (breaking); migration guide in release notes |
 | [v4.15.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v4.15.0) | 2026-07-04 | Pre-5.0 converter hardening: Python cross-source parity, 39-cell fidelity matrix in CI, bidirectional interchange |

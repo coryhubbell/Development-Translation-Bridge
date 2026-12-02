@@ -11,6 +11,17 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 Nothing yet.
 
+## [5.2.0] — 2026-12-02
+
+### Added
+
+- Convert native Divi 4 and Divi 5 page and library JSON. Preserve layout order, rich text, images, buttons, static text variables, and tested video references.
+
+### Fixed
+
+- Preserve mixed legacy and Atomic Elementor content, including sibling order inside either kind of container.
+- Emit Gutenberg video embeds that pass block editor validation and preserve rich-text HTML in Bootstrap.
+
 ## [5.1.1]
 
 ### Security
@@ -581,7 +592,8 @@ Kadence + Thrive converters and CMS re-association. Full notes:
   DIVI, Elementor, Avada Fusion, and Bricks (20 translation pairs).
   Full notes: [RELEASE_NOTES_V3.0.0.md](RELEASE_NOTES_V3.0.0.md).
 
-[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.1.1...HEAD
+[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.2.0...HEAD
+[5.2.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.1.1...v5.2.0
 [5.1.1]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.1.0...v5.1.1
 [5.1.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.0.0...v5.1.0
 [5.0.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v4.15.0...v5.0.0
