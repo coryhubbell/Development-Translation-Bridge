@@ -513,12 +513,28 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
         print_error("WordPress import packages require Gutenberg output")
         return 1
 
-    if args.asset_dir and not args.static_package:
-        print_error("--asset-dir requires --static-package")
+    if args.asset_dir and not (args.static_package or args.wordpress_package):
+        print_error("--asset-dir requires --static-package or --wordpress-package")
         return 1
     if args.static_package and target != "bootstrap":
         print_error("Static packages require Bootstrap output")
         return 1
+
+    divi_theme_input = source in ("divi-5", "divi5") and input_path.is_file() and input_path.suffix.lower() == ".json"
+    if args.divi_components and not divi_theme_input:
+        print_error("--divi-components requires a Divi 5 Theme Builder JSON input")
+        return 1
+    if divi_theme_input:
+        from .parsers.divi_theme_builder import load_divi_theme_builder
+
+        component_path = Path(args.divi_components) if args.divi_components else None
+        result = _transform_native_site(lambda path: load_divi_theme_builder(path, target, component_path),
+                                        input_path, output_dir, args)
+        if result is not None:
+            return result
+        if component_path:
+            print_error("--divi-components requires a Divi 5 Theme Builder export")
+            return 1
 
     if source in ("wordpress", "gutenberg") and input_path.is_file():
         if input_path.suffix.lower() != ".xml" or target != "gutenberg":
@@ -562,17 +578,26 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
 
         return _transform_native_site(load_thrive_site, input_path, output_dir, args)
 
-    if args.wordpress_package or args.static_package:
-        print_error("Migration packages require a supported native site export")
-        return 1
-
     is_zip = input_path.suffix.lower() == ".zip"
     is_export_kit = input_path.is_dir() and _is_export_kit(input_path)
     if source in ("elementor", "elementor-4", "elementor4", "elementor-atomic") and (is_zip or is_export_kit):
+        if target in ("gutenberg", "bootstrap"):
+            from .parsers.elementor_kit import load_elementor_kit
+
+            result = _transform_native_site(load_elementor_kit, input_path, output_dir, args)
+            if result is not None:
+                return result
+        if args.wordpress_package or args.static_package:
+            print_error("Elementor migration packages require a native website template export")
+            return 1
         return _transform_site_export(
             source, target, input_path, output_dir,
             dry_run=args.dry_run, debug=args.debug
         )
+    if args.wordpress_package or args.static_package:
+        print_error("Migration packages require a supported native site export")
+        return 1
+
     if not input_path.is_dir():
         print_error(f"No site export adapter for {source} and {input_path.suffix or 'this input'}")
         return 1
@@ -582,7 +607,7 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
     )
 
 
-def _transform_native_site(loader, input_path: Path, output_dir: Path, args: argparse.Namespace) -> int:
+def _transform_native_site(loader, input_path: Path, output_dir: Path, args: argparse.Namespace) -> Optional[int]:
     from .site_migration import convert_site
 
     target = args.target.lower()
@@ -591,6 +616,8 @@ def _transform_native_site(loader, input_path: Path, output_dir: Path, args: arg
         return 1
     try:
         site = loader(input_path)
+        if site is None:
+            return None
         report = convert_site(
             site, target, get_converter_for_framework(target), output_dir, args.dry_run,
             wordpress_package=args.wordpress_package,
@@ -1208,6 +1235,7 @@ For more information, visit: https://github.com/coryhubbell/development-translat
     site_parser.add_argument("--static-package", action="store_true",
                              help="Bundle Bootstrap runtime files, media and redirect mapping")
     site_parser.add_argument("--asset-dir", help="Read referenced media from this local directory")
+    site_parser.add_argument("--divi-components", help="Read a companion Divi 5 Component Manager export")
 
     site_parser.add_argument(
         "-n", "--dry-run", action="store_true", help="Preview without writing"

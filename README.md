@@ -239,9 +239,17 @@ original bytes. A flat Site Editor ZIP gets a theme directory while its
 files stay intact. When you omit the theme ZIP, the command
 builds a block theme with template parts, navigation, and shared styles.
 Pages converted from other builders import as drafts. Follow
-`wordpress/IMPORT.md` to activate the theme and run WordPress Importer.
-Keep Rewrite URLs enabled when importing. The report identifies assets and
-template assignments that need attention.
+`wordpress/IMPORT.md` to activate the theme and import the content.
+
+Use `--asset-dir media-mirror` to supply local PNG, JPEG, GIF, and WebP
+files. Mirror each image's URL path inside that directory. When the
+package contains local images or block navigation IDs to remap, install
+its import helper alongside WordPress Importer and upload `content.xml`
+through Tools → Translation Bridge Import. The helper creates Media
+Library attachments, updates content and theme references, and connects
+block navigation to the destination menu and page IDs. You can remove the
+helper after import. Preflight lists images that still need a separate
+transfer and template assignments that need attention.
 
 ### Build an offline Bootstrap site
 
@@ -272,6 +280,38 @@ source site.
 Run these commands from the standalone Python CLI in the repository. The
 WordPress theme ZIP provides the Visual Interface and REST page translator.
 See the [v5.3.0 release notes](RELEASE_NOTES_V5.3.0.md) for source coverage.
+
+For a native Elementor website template, export **Content** and **Settings &
+Configurations** together. The CLI reads the per-page documents and shared
+design definitions in the ZIP or its unpacked directory. One kit can include
+both legacy widgets and Atomic elements.
+
+```bash
+./devtb transform-site elementor gutenberg kit.zip --wordpress-package -o kit-wordpress
+./devtb transform-site elementor bootstrap kit.zip --static-package --asset-dir media-mirror -o kit-bootstrap
+```
+
+Both packages carry supported Atomic class styles, color, size and font
+variables, and default heading and paragraph styles. Unsupported rules,
+missing classes, and features such as dynamic widgets are recorded in preflight
+when detected. The WordPress import keeps source image URLs for review. Give
+the offline Bootstrap package a local mirror for images absent from the ZIP.
+
+For Divi 5, use the JSON from **Divi → Theme Builder → Portability**.
+Supply `--divi-components components.json` if the referenced reusable
+layouts are in a separate export.
+
+```bash
+./devtb transform-site divi-5 gutenberg theme-builder.json --wordpress-package -o divi-wordpress
+./devtb transform-site divi-5 bootstrap theme-builder.json --static-package -o divi-bootstrap
+```
+
+The manifest records enabled slots, include and exclude rules, and the
+WordPress template names that were mapped. The WordPress import adds
+editable preview drafts and a block theme. Bootstrap includes one static
+preview per assignment. Supported presets and variables are rendered in
+place. Preflight calls out conditional rules, Component overrides, dynamic
+queries, commerce, and other items that need destination work.
 
 ```bash
 ./devtb transform-site bricks gutenberg export.bricks.zip -o bricks-blocks
@@ -941,6 +981,7 @@ v4.3.1 → v4.3.3 notes: [v4.3.3 release](https://github.com/coryhubbell/Develop
 
 | Version | Date | Highlights |
 |---|---|---|
+| [v5.5.0](RELEASE_NOTES_V5.5.0.md) | | Native Elementor and Divi site packages, WordPress media localization, and block navigation ID remapping |
 | [v5.4.0](RELEASE_NOTES_V5.4.0.md) | | WordPress import and offline Bootstrap packages, plus native Oxygen 6 and WPBakery theme intake |
 | [v5.3.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.3.0) | 2026-12-02 | Native site export adapters with site manifests and preflight |
 | [v5.2.0](https://github.com/coryhubbell/Development-Translation-Bridge/releases/tag/v5.2.0) | 2026-12-02 | Mixed Elementor preservation and native Divi 4 and Divi 5 exports |

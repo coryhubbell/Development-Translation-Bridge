@@ -10,6 +10,7 @@ This directory contains representative test fixtures for the supported page buil
 | Elementor | `elementor/simple-page.json` | JSON | Elementor widget JSON structure |
 | Elementor mixed legacy and Atomic | `elementor/mixed-legacy-atomic.json` | JSON | Synthetic regression fixture for direct `e-*` element types |
 | Elementor 4.4.2 | `elementor/mixed-elementor-4.4.2-export.json` | JSON | Template exported by Elementor 4.4.2 using synthetic content on WordPress 7.1.5 |
+| Elementor 4.4.2 website template | `elementor/mixed-elementor-4.4.2-kit.zip` | ZIP | Untouched native export from WordPress 7.1.5 with two authored test pages, mixed legacy and Atomic content, a shared class, two variables, and a default heading style. The source PNG is stored separately as `elementor/mixed-kit-image.png`. |
 | Kadence Blocks 3.9.2 | `kadence/native-3.9.2.html` | Block HTML | Saved and read back from a WordPress 7.1.5 draft with native columns, an advanced heading, two attribute-based buttons, and a core paragraph |
 | DIVI | `divi/simple-page.txt` | Shortcodes | DIVI Builder shortcodes |
 | Gutenberg | `gutenberg/simple-page.html` | Block HTML | WordPress block editor markup |

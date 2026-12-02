@@ -506,7 +506,9 @@ class BootstrapConverter:
         style_attr = f' style="{"; ".join(style_parts)}"' if style_parts else ""
 
         anchor = f' id="{escape(settings["_element_id"])}"' if settings.get("_element_id") else ""
-        return f"{indent}<{tag}{anchor}{style_attr}>{escape(title)}</{tag}>"
+        site_class = settings.get("_site_style_class")
+        class_attr = f' class="{escape(site_class)}"' if site_class else ""
+        return f"{indent}<{tag}{anchor}{class_attr}{style_attr}>{escape(title)}</{tag}>"
 
     def _convert_text_editor(self, element: Dict[str, Any], depth: int = 0) -> str:
         """Convert text-editor widget (preserves HTML content)."""
@@ -534,7 +536,9 @@ class BootstrapConverter:
         style_attr = f' style="{"; ".join(style_parts)}"' if style_parts else ""
 
         # Content is already HTML, don't escape
-        return f"{indent}<div{style_attr}>{content}</div>"
+        site_class = settings.get("_site_style_class")
+        class_attr = f' class="{escape(site_class)}"' if site_class else ""
+        return f"{indent}<div{class_attr}{style_attr}>{content}</div>"
 
     def _convert_button(self, element: Dict[str, Any], depth: int = 0) -> str:
         """Convert button widget with full styling support."""
@@ -555,7 +559,8 @@ class BootstrapConverter:
             style_parts.append("background-color: transparent")
 
         # Text color
-        text_color = settings.get("button_text_color", "#ffffff")
+        site_class = settings.get("_site_style_class")
+        text_color = settings.get("button_text_color", "" if site_class else "#ffffff")
         if text_color:
             style_parts.append(f"color: {text_color}")
 
@@ -610,7 +615,8 @@ class BootstrapConverter:
         style_attr = f' style="{"; ".join(style_parts)}"'
 
         target = ' target="_blank" rel="noopener"' if isinstance(link, dict) and link.get("is_external") else ""
-        return f'{indent}<a href="{escape(url)}" class="btn{hover_class}"{target}{style_attr}>{escape(text)}</a>'
+        site_class = f" {escape(site_class)}" if site_class else ""
+        return f'{indent}<a href="{escape(url)}" class="btn{hover_class}{site_class}"{target}{style_attr}>{escape(text)}</a>'
 
     def _convert_image(self, element: Dict[str, Any], depth: int = 0) -> str:
         """Convert image widget."""

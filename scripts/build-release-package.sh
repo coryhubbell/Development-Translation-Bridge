@@ -28,6 +28,7 @@ if [[ -f "${release_notes}" ]]; then
 fi
 
 find release -name '.DS_Store' -delete
+find "${package_dir}/admin/dist" -name '*.map' -type f -delete
 
 ( cd release && zip -qr "../${zip_file}" "${slug}" -x '*/.DS_Store' )
 
@@ -60,6 +61,7 @@ if command -v unzip >/dev/null 2>&1; then
 	zip_lacks "^${slug}/vendor/"
 	zip_lacks "^${slug}/admin/src/"
 	zip_lacks "^${slug}/admin/node_modules/"
+	zip_lacks "^${slug}/admin/dist/.*\\.map$"
 fi
 
 echo "Created ${zip_file}"

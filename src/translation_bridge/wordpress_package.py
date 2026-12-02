@@ -1,5 +1,7 @@
 """Prepare native WordPress imports from the site migration output."""
 
+from __future__ import annotations
+
 from html import escape, unescape
 from io import BytesIO
 import json
@@ -13,10 +15,18 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 from .parsers.export_archive import MAX_UNCOMPRESSED_BYTES, checked_members
 from .parsers.wordpress_export import parse_wxr_channel
 from .site_migration import SiteExport, _HREF, slugify
+from .wordpress_media import build_import_helper
 
 
 _ORIGIN = "https://translation-bridge.invalid"
 _THEME_SLUG = "translation-bridge-migration"
+_BUTTON_BLOCK = re.compile(r'(<!--\s+wp:button\s+)(\{[^\n]*?\})(\s+-->)')
+_TEMPLATE_DYNAMIC = {
+    "post-title": '<!-- wp:post-title {"level":1} /-->',
+    "post-content": '<!-- wp:post-content /-->',
+    "featured-image": '<!-- wp:post-featured-image /-->',
+    "menu": '<!-- wp:navigation {"overlayMenu":"never"} -->\n<!-- wp:page-list /-->\n<!-- /wp:navigation -->',
+}
 _NAMESPACES = {
     "content": "http://purl.org/rss/1.0/modules/content/",
     "dc": "http://purl.org/dc/elements/1.1/",
@@ -42,14 +52,14 @@ _POST_LIST = """<!-- wp:query {"query":{"inherit":true}} -->
 <!-- /wp:query -->"""
 
 
-def _layout(content: str) -> str:
-    return f"""{_HEADER_PART}
+def _layout(content: str, header=_HEADER_PART, footer=_FOOTER_PART) -> str:
+    return f"""{header}
 
 <!-- wp:group {{"tagName":"main","layout":{{"type":"constrained"}}}} -->
 <main class="wp-block-group">{content}</main>
 <!-- /wp:group -->
 
-{_FOOTER_PART}
+{footer}
 """
 
 
@@ -64,7 +74,7 @@ def _theme_zip(slug: str, files: dict[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
-def _generated_theme(parts: dict[str, tuple[str, str]]) -> bytes:
+def _generated_theme(parts: dict[str, tuple[str, str]], templates: dict[str, str]) -> bytes:
     settings = {
         "version": 2,
         "settings": {"layout": {"contentSize": "760px", "wideSize": "1200px"}},
@@ -83,7 +93,38 @@ def _generated_theme(parts: dict[str, tuple[str, str]]) -> bytes:
         "templates/single.html": _layout('<!-- wp:post-title {"level":1} /-->\n' + _PAGE_CONTENT),
     }
     files.update({f"parts/{name}.html": markup for name, (_, markup) in parts.items()})
+    files.update({f"templates/{name}.html": markup for name, markup in templates.items()})
     return _theme_zip(_THEME_SLUG, {name: content.encode("utf-8") for name, content in files.items()})
+
+
+def _assigned_templates(site, files, records, parts):
+    by_id = {record["id"]: record["output"] for record in records}
+
+    def markup(identifier):
+        content = files[by_id[identifier]]
+        for key, block in _TEMPLATE_DYNAMIC.items():
+            marker = f'<!-- wp:html -->\n<p data-devtb-dynamic="{key}">WordPress supplies this content.</p>\n<!-- /wp:html -->'
+            content = content.replace(marker, block)
+        return content
+
+    def part(area, identifier):
+        if not identifier:
+            return ""
+        name = f"{area}-{slugify(identifier)}"
+        parts[name] = (area, markup(identifier))
+        return f'<!-- wp:template-part {{"slug":"{name}","tagName":"{area}"}} /-->'
+
+    templates = {}
+    for name, slots in site.wordpress_templates.items():
+        body = slots.get("body")
+        fallback = {
+            "index": _POST_LIST,
+            "page": _PAGE_CONTENT,
+            "single": '<!-- wp:post-title {"level":1} /-->\n' + _PAGE_CONTENT,
+        }.get(name, _POST_LIST)
+        templates[name] = _layout(markup(body) if body else fallback,
+                                  part("header", slots.get("header")), part("footer", slots.get("footer")))
+    return templates
 
 
 def _native_theme(path: Path) -> tuple[str, bytes, list[int], bool]:
@@ -170,21 +211,38 @@ def _reference_key(parsed) -> tuple:
 
 
 def _rewrite_links(markup: str, links: dict) -> str:
-    def rewrite(match: re.Match) -> str:
-        value = unescape(match["url"])
+    def destination_url(value: str) -> str | None:
         if value.startswith("#"):
-            return match[0]
+            return None
         parsed = urlsplit(value)
-        destination = links.get(_reference_key(parsed))
+        key = _reference_key(parsed)
+        destination = links.get(key)
         if destination is None:
-            return match[0]
+            return None
         query = parsed.query
-        if _reference_key(parsed)[-1]:
+        if key[-1]:
             query = "&".join(part for part in query.split("&") if part.split("=", 1)[0] not in {"p", "page_id"})
-        url = urlunsplit(("https", "translation-bridge.invalid", destination, query, parsed.fragment))
-        return f'href="{escape(url, quote=True)}"'
+        return urlunsplit(("https", "translation-bridge.invalid", destination, query, parsed.fragment))
 
-    return _HREF.sub(rewrite, markup)
+    def rewrite_href(match: re.Match) -> str:
+        url = destination_url(unescape(match["url"]))
+        return f'href="{escape(url, quote=True)}"' if url else match[0]
+
+    def rewrite_button(match: re.Match) -> str:
+        try:
+            attributes = json.loads(match[2])
+        except json.JSONDecodeError:
+            return match[0]
+        source = attributes.get("url")
+        if isinstance(source, str) and (url := destination_url(source)):
+            attributes["url"] = url
+            serialized = json.dumps(attributes, ensure_ascii=True, separators=(",", ":"))
+            for character, escaped in (("--", r"\u002d\u002d"), ("<", r"\u003c"), (">", r"\u003e"), ("&", r"\u0026")):
+                serialized = serialized.replace(character, escaped)
+            return match[1] + serialized + match[3]
+        return match[0]
+
+    return _BUTTON_BLOCK.sub(rewrite_button, _HREF.sub(rewrite_href, markup))
 
 
 def _add(parent, key, value):
@@ -229,7 +287,8 @@ def _generated_wxr(pages: list[dict], files: dict[str, str], links: dict) -> byt
     return xml
 
 
-def build_wordpress_package(site: SiteExport, files: dict[str, str], records: list[dict], theme_path: Path | None):
+def build_wordpress_package(site: SiteExport, files: dict[str, str], records: list[dict], theme_path: Path | None,
+                            asset_dir: Path | None = None):
     """Return the WordPress import files and report their contents."""
     issues = []
     parts = {"header": ("header", _HEADER), "footer": ("footer", _FOOTER)}
@@ -253,17 +312,16 @@ def build_wordpress_package(site: SiteExport, files: dict[str, str], records: li
             record["wordpress_path"] = page["path"]
         wxr = _generated_wxr(pages, files, links)
         content_mode = "generated"
-        for area in ("header", "footer"):
-            named = [record for record in records if record["kind"] == area]
-            for index, record in enumerate(named):
-                name = area if index == 0 else f"{area}-{slugify(record['title']) or index + 1}-{index + 1}"
-                parts[name] = (area, files[record["output"]])
-            if len(named) > 1:
-                issues.append({"type": "wordpress-template-placement", "reason": f"Review placement for the additional {area} template parts."})
-        if any(record["kind"] not in {"header", "footer", "page", "post", "content"} for record in records):
+        if not site.wordpress_templates:
+            for area in ("header", "footer"):
+                named = [record for record in records if record["kind"] == area]
+                for index, record in enumerate(named):
+                    name = area if index == 0 else f"{area}-{slugify(record['title']) or index + 1}-{index + 1}"
+                    parts[name] = (area, files[record["output"]])
+                if len(named) > 1:
+                    issues.append({"type": "wordpress-template-placement", "reason": f"Review placement for the additional {area} template parts."})
+        if not site.wordpress_templates and any(record["kind"] not in {"header", "footer", "page", "post", "content"} for record in records):
             issues.append({"type": "wordpress-template-placement", "reason": "Other converted layouts remain in the HTML output. Assign or rebuild their template conditions in WordPress."})
-        if site.assets:
-            issues.append({"type": "wordpress-media", "reason": "Upload the bundled media and relink it in WordPress.", "files": sorted(site.assets)})
 
     theme_mode = "native" if theme_path else "generated"
     theme_wrapped = False
@@ -271,34 +329,55 @@ def build_wordpress_package(site: SiteExport, files: dict[str, str], records: li
         theme_name, theme_zip, navigation_refs, theme_wrapped = _native_theme(theme_path)
         if navigation_refs:
             issues.append({"type": "wordpress-navigation", "ids": navigation_refs,
-                           "reason": "Check that these navigation post IDs still resolve after import and relink menus if IDs changed."})
+                           "reason": "Use the import helper to map menu IDs available in the WXR. Review any unresolved source menus after import."})
     else:
         theme_name = f"{_THEME_SLUG}.zip"
-        theme_zip = _generated_theme(parts)
+        templates = _assigned_templates(site, files, records, parts)
+        theme_zip = _generated_theme(parts, templates)
 
+    helper_files, helper_details, helper_issues = build_import_helper(wxr, theme_name, theme_zip, site.assets, asset_dir, _theme_zip)
+    issues.extend(helper_issues)
     guide = f"""# Import into WordPress
 
 1. Upload and activate `{theme_name}` under Appearance → Themes. Use Site Editor exports from themes you trust.
-2. Under Tools → Import, run the official WordPress Importer with `content.xml`, map the content to your chosen author, and keep Rewrite URLs enabled.
 """
-    if content_mode == "generated":
-        guide += "3. Set Permalinks to Post name. Generated content arrives as drafts for editing and publishing.\n"
-        if homepage:
-            guide += f"4. Select the published page with slug `{homepage}` as the static homepage in Settings → Reading.\n"
+    if helper_files:
+        helper_name = Path(helper_details["import_helper"]).name
+        guide += (
+            f"2. Install WordPress Importer 0.9.7 or later and install and activate `{helper_name}` under Plugins.\n"
+            "3. Open Tools → Translation Bridge Import and select this package's `content.xml`. "
+            "This adds bundled images to Media Library, rewrites imported references, and saves the affected Site Editor templates. "
+            "The importer assigns content to the importing account. Unbundled images need a separate transfer.\n"
+            "4. Review the results, then deactivate the import helper. The localized content remains on the site.\n"
+        )
+        next_step = 5
     else:
         guide += (
-            "3. Enable attachment downloads during import if the original media is reachable. "
-            "Review permalink, homepage, and navigation settings against the source site.\n"
+            "2. Under Tools → Import, run the official WordPress Importer with `content.xml`, "
+            "map the content to your chosen author, and keep Rewrite URLs enabled.\n"
         )
+        next_step = 3
+    if content_mode == "generated":
+        guide += f"{next_step}. Set Permalinks to Post name. Generated content arrives as drafts for editing and publishing.\n"
+        if homepage:
+            guide += f"{next_step + 1}. Select the published page with slug `{homepage}` as the static homepage in Settings → Reading.\n"
+    else:
+        if not helper_files:
+            guide += "3. Enable attachment downloads during import if the original media is reachable. "
+        else:
+            guide += f"{next_step}. "
+        guide += "Review permalink, homepage, and navigation settings against the source site.\n"
     guide += "\nReview migration items in `../preflight.json`.\n"
 
     details = {
         "content": "wordpress/content.xml", "block_theme": f"wordpress/{theme_name}",
         "instructions": "wordpress/IMPORT.md", "content_mode": content_mode, "theme_mode": theme_mode,
+        **helper_details,
     }
     if theme_wrapped:
         details["theme_wrapped"] = True
     return {
+        **helper_files,
         details["content"]: wxr,
         details["block_theme"]: theme_zip,
         details["instructions"]: guide.encode("utf-8"),

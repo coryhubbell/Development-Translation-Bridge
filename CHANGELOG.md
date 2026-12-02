@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 [GitHub Releases](https://github.com/coryhubbell/Development-Translation-Bridge/releases).
 
+## [Unreleased]
+
+## [5.5.0]
+
+### Added
+
+- Build Gutenberg import and offline Bootstrap packages from native Elementor website templates with mixed legacy and Atomic content. Preserve supported shared classes, variables, and defaults and report styles that need destination work.
+- Package Divi 5 Theme Builder exports for WordPress and offline Bootstrap. Preserve assignment rules and shared slots, resolve supported presets and variables, and expand available Component definitions and slot content.
+- Import bundled and mirrored images into the WordPress Media Library. Remap block navigation references and page links to their destination IDs.
+
+### Changed
+
+- Keep admin source maps in build artifacts and omit them from the installable WordPress theme ZIP.
+
 ## [5.4.0]
 
 ### Added
@@ -614,7 +628,8 @@ Kadence + Thrive converters and CMS re-association. Full notes:
   DIVI, Elementor, Avada Fusion, and Bricks (20 translation pairs).
   Full notes: [RELEASE_NOTES_V3.0.0.md](RELEASE_NOTES_V3.0.0.md).
 
-[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.3.0...HEAD
+[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.5.0...HEAD
+[5.5.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.4.0...v5.5.0
 [5.3.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.2.0...v5.3.0
 [5.2.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.1.1...v5.2.0
 [5.1.1]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.1.0...v5.1.1
