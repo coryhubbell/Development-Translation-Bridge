@@ -11,6 +11,16 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 Nothing yet.
 
+## [5.1.1]
+
+### Security
+
+- Refresh admin runtime and build dependencies to clear known npm advisories.
+
+### Changed
+
+- Pin the Docker development stack to WordPress 7.1.5 and verify the packaged theme on that version.
+
 ## [5.1.0] — 2026-07-04
 
 The deprecation window closes: `transform-all` ships as the fan-out
@@ -571,7 +581,8 @@ Kadence + Thrive converters and CMS re-association. Full notes:
   DIVI, Elementor, Avada Fusion, and Bricks (20 translation pairs).
   Full notes: [RELEASE_NOTES_V3.0.0.md](RELEASE_NOTES_V3.0.0.md).
 
-[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.1.0...HEAD
+[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.1.1...HEAD
+[5.1.1]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.1.0...v5.1.1
 [5.1.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.0.0...v5.1.0
 [5.0.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v4.15.0...v5.0.0
 [4.15.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v4.14.0...v4.15.0

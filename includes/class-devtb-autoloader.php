@@ -9,7 +9,7 @@
  *
  * @package DevelopmentTranslation_Bridge
  * @subpackage Autoload
- * @version 5.1.0
+ * @version 5.1.1
  */
 
 if ( ! function_exists( 'devtb_class_autoload' ) ) {

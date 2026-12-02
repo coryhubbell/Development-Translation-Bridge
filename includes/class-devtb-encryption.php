@@ -6,7 +6,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage Security
- * @version    5.1.0
+ * @version    5.1.1
  */
 
 class DEVTB_Encryption {
