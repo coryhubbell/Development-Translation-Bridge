@@ -49,7 +49,8 @@ class KadenceParser(GutenbergParser):
         attrs = block.get("attrs") if isinstance(block.get("attrs"), dict) else {}
         inner_html = block.get("innerHTML", "")
 
-        if local in ("rowlayout", "column", "section"):
+        inner_blocks = block.get("innerBlocks", [])
+        if local in ("rowlayout", "column", "section") or (local == "advancedbtn" and inner_blocks):
             element = UniversalElement(
                 id=str(attrs.get("uniqueID", "")),
                 el_type="section" if local == "rowlayout" and not is_inner else (
@@ -58,7 +59,7 @@ class KadenceParser(GutenbergParser):
                 settings={},
                 is_inner=is_inner,
             )
-            for inner in block.get("innerBlocks", []):
+            for inner in inner_blocks:
                 child = self._parse_block(inner, True)
                 if child:
                     element.elements.append(child)
@@ -76,12 +77,15 @@ class KadenceParser(GutenbergParser):
         elif local in ("advancedbtn", "singlebtn"):
             widget_type = "button"
             match = _BTN_TEXT_RE.search(inner_html)
-            settings["text"] = strip_tags(match.group(1)) if match else strip_tags(inner_html)
+            label = attrs.get("text") or (match.group(1) if match else inner_html)
+            settings["text"] = strip_tags(label)
             href = attrs.get("link") or (
                 _HREF_RE.search(inner_html).group(1) if _HREF_RE.search(inner_html) else ""
             )
             if href:
                 settings["link"] = {"url": href}
+                if attrs.get("target") == "_blank":
+                    settings["link"]["is_external"] = "on"
         elif local == "infobox":
             widget_type = "icon-box"
             match = _INFOBOX_TEXT_RE.search(inner_html)

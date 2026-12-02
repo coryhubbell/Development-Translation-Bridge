@@ -191,7 +191,16 @@ class GutenbergConverter:
             # Canonical core/column width is a string with unit (e.g. "50%").
             attrs["width"] = f"{col_size_num}%"
 
-        html = f'<div class="wp-block-column">\n{inner_content}\n</div>'
+        classes = ["wp-block-column"]
+        styles = []
+        background = attrs.get("style", {}).get("color", {}).get("background")
+        if background:
+            classes.append("has-background")
+            styles.append(f"background-color:{background}")
+        if attrs.get("width"):
+            styles.append(f"flex-basis:{attrs['width']}")
+        style = f' style="{escape(";".join(styles))}"' if styles else ""
+        html = f'<div class="{" ".join(classes)}"{style}>\n{inner_content}\n</div>'
         return self._build_block("core/column", attrs, html)
 
     def _convert_widget(self, widget: Dict[str, Any]) -> str:

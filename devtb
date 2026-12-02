@@ -46,7 +46,7 @@ show_help() {
     echo "COMMANDS (Python engine - JSON-native, lossless):"
     echo "  transform <source> <target> <file>    Transform a file (100% metadata preserved)"
     echo "  transform-all <source> <file>         Transform to every other framework"
-    echo "  transform-site <source> <target> <dir> Transform all files in directory"
+    echo "  transform-site <source> <target> <path> Transform a template, export, or directory"
     echo "  analyze <framework> <file>            Analyze page builder content"
     echo ""
     echo "COMMANDS (PHP engine utilities):"

@@ -11,6 +11,7 @@ Tests cover:
 
 import json
 import pytest
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -1503,6 +1504,109 @@ class TestEdgeCases:
         result = converter.convert(data)
         # Unicode should be preserved or properly encoded
         assert "Hello" in result
+
+
+def run_site(source, target, path, output, *flags):
+    return subprocess.run(
+        [sys.executable, "-m", "translation_bridge.cli", "transform-site",
+         source, target, str(path), "-o", str(output), *flags],
+        capture_output=True, text=True,
+    )
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_native_bricks_template_and_global_site_archive(tmp_path, target):
+    home = {
+        "id": 1, "name": "trial-home", "title": "Home", "type": "content",
+        "content": [
+            {"id": "hero", "name": "heading", "settings": {"text": "Bricks native heading"}},
+            {"id": "guide", "name": "text-link",
+             "settings": {"text": "Read the field guide", "link": {"url": "/guide/"}}},
+            {"id": "form", "name": "form", "settings": {
+                "fields": [{"label": "Your phone"}], "submitButtonText": "Send request",
+            }},
+        ],
+    }
+    guide = {"id": 2, "name": "trial-guide", "title": "Guide", "type": "content",
+             "content": [{"id": "text", "name": "text", "settings": {"text": "Field guide"}}]}
+    template = tmp_path / "home.json"
+    template.write_text(json.dumps(home))
+    standalone = tmp_path / "standalone"
+    assert run_site("bricks", target, template, standalone).returncode == 0
+    assert (standalone / "trial-home.html").is_file()
+
+    archive = tmp_path / "global.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("manifest.json", json.dumps({
+            "schema": "bricks/unified-global-transfer", "version": 1,
+            "site": {"bricksVersion": "2.4.6"},
+            "types": {"templates": {"items": [
+                {"path": "structure/templates/home.json", "requires": {"classes": [{"id": "missing"}]}},
+                {"path": "structure/templates/guide.json"},
+            ]}},
+        }))
+        for page, name in ((home, "home"), (guide, "guide")):
+            bundle.writestr(f"structure/templates/{name}.json", json.dumps(page))
+    destination = tmp_path / "output"
+    preview = run_site("bricks", target, archive, destination, "--dry-run")
+    assert preview.returncode == 0 and "unresolved_links" in preview.stdout
+    assert not destination.exists()
+    run = run_site("bricks", target, archive, destination)
+    assert run.returncode == 0, run.stderr
+    manifest = json.loads((destination / "site-manifest.json").read_text())
+    report = json.loads((destination / "preflight.json").read_text())
+    assert manifest["source"]["version"] == "2.4.6"
+    assert [page["output"] for page in manifest["pages"]] == ["index.html", "guide.html"]
+    assert report["pages"][0]["shortfalls"] == {}
+    assert report["pages"][0]["unresolved_links"] == []
+    assert any(issue.get("missing") == ["missing"] for issue in report["issues"])
+    page = (destination / "index.html").read_text()
+    href = "guide.html" if target == "bootstrap" else "/guide/"
+    assert f'href="{href}"' in page
+    assert all(value in page for value in ("Bricks native heading", "Your phone", "Send request"))
+
+
+def test_bricks_rejects_non_migration_archive_before_writing(tmp_path):
+    archive = tmp_path / "wrong.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("manifest.json", json.dumps({"types": {"templates": {}}}))
+    destination = tmp_path / "output"
+    run = run_site("bricks", "bootstrap", archive, destination)
+    assert run.returncode == 1
+    assert "Unsupported Bricks Global Export manifest" in run.stderr
+    assert not destination.exists()
+
+
+def test_elementor_site_uses_the_universal_converter(sample_elementor_data, tmp_path):
+    kit = tmp_path / "kit"
+    kit.mkdir()
+    (kit / "content.json").write_text(json.dumps({"pages": [
+        {"id": 1, "title": "Home", "slug": "home", "elements": sample_elementor_data},
+    ]}))
+    destination = tmp_path / "output"
+    run = run_site("elementor", "bricks", kit, destination)
+    assert run.returncode == 0, run.stderr
+    assert "Welcome to Our Site" in json.dumps(json.loads((destination / "home.json").read_text()))
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_native_kadence_page_and_pattern_keep_all_buttons(tmp_path, target):
+    native = Path(__file__).parent.parent / "fixtures" / "kadence" / "native-3.9.2.html"
+    pattern = tmp_path / "field-guide.json"
+    pattern.write_text(json.dumps({"__file": "wp_block", "title": "Field Guide",
+                                  "content": native.read_text()}))
+    for source, output in ((native, "native-3-9-2"), (pattern, "field-guide")):
+        destination = tmp_path / output
+        run = run_site("kadence", target, source, destination)
+        assert run.returncode == 0, run.stderr
+        converted = (destination / f"{output}.html").read_text()
+        guide_url = "field-guide.html" if source == pattern and target == "bootstrap" else "/field-guide/"
+        for match in ("Native Kadence migration heading", "Read the field guide", "See the details",
+                      f'href="{guide_url}"', 'href="/details/"', "Core paragraph beside Kadence blocks"):
+            assert converted.count(match) == 1
+        report = json.loads((destination / "preflight.json").read_text())
+        assert report["pages"][0]["source_counts"]["links"] == 2
+        assert report["pages"][0]["shortfalls"] == {}
 
 
 if __name__ == "__main__":

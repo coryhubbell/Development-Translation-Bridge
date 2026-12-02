@@ -503,25 +503,61 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
     print_info(f"Target: {target}")
     print_info(f"Input: {input_path}")
 
-    # Detect export type
-    is_zip = input_path.suffix.lower() == ".zip"
-    is_export_kit = _is_export_kit(input_path) if input_path.is_dir() else False
-
-    # Create output directory
     output_dir = Path(args.output_dir) if args.output_dir else input_path.parent / f"converted-{target}"
 
-    if is_zip or is_export_kit:
-        # Handle full site export
+    if source == "bricks":
+        from .parsers.bricks_site import load_bricks_site
+
+        return _transform_native_site(load_bricks_site, input_path, output_dir, args)
+    if source == "kadence":
+        from .parsers.kadence_site import load_kadence_site
+
+        return _transform_native_site(load_kadence_site, input_path, output_dir, args)
+
+    is_zip = input_path.suffix.lower() == ".zip"
+    is_export_kit = input_path.is_dir() and _is_export_kit(input_path)
+    if source in ("elementor", "elementor-4", "elementor4", "elementor-atomic") and (is_zip or is_export_kit):
         return _transform_site_export(
             source, target, input_path, output_dir,
             dry_run=args.dry_run, debug=args.debug
         )
-    else:
-        # Handle simple directory with JSON files (legacy mode)
-        return _transform_site_directory(
-            source, target, input_path, output_dir,
-            dry_run=args.dry_run, debug=args.debug
-        )
+    if not input_path.is_dir():
+        print_error(f"No site export adapter for {source} and {input_path.suffix or 'this input'}")
+        return 1
+    return _transform_site_directory(
+        source, target, input_path, output_dir,
+        dry_run=args.dry_run, debug=args.debug
+    )
+
+
+def _transform_native_site(loader, input_path: Path, output_dir: Path, args: argparse.Namespace) -> int:
+    from .site_migration import convert_site
+
+    target = args.target.lower()
+    if target not in ("gutenberg", "bootstrap"):
+        print_error(f"Native site exports support Gutenberg and Bootstrap output, got {target}")
+        return 1
+    try:
+        site = loader(input_path)
+        report = convert_site(site, target, get_converter_for_framework(target), output_dir, args.dry_run)
+        if args.dry_run:
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+        else:
+            print_success(f"Converted {len(report['pages'])} pages and templates")
+            print_info(f"Manifest: {output_dir / 'site-manifest.json'}")
+            print_info(f"Preflight: {output_dir / 'preflight.json'}")
+            if report["issues"] or report["dependencies"] or any(
+                page["rebuild"] or page["shortfalls"] or page["unresolved_links"] or page["remote_images"]
+                for page in report["pages"]
+            ):
+                print_warning("Preflight has items to review")
+        return 0
+    except Exception as error:
+        print_error(f"Site conversion failed: {error}")
+        if args.debug:
+            import traceback
+            traceback.print_exc()
+        return 1
 
 
 def _is_export_kit(dir_path: Path) -> bool:
@@ -565,12 +601,24 @@ def _transform_site_export(
         else:
             site = site_parser.parse_directory(str(input_path))
 
+        if not site.pages and not site.templates:
+            print_error("Elementor export contains no pages or templates")
+            return 1
+
         # Analyze the site
         stats = site_parser.analyze(site)
         print_info(f"Pages: {stats['total_pages']}")
         print_info(f"Templates: {stats['total_templates']}")
         print_info(f"Global colors: {stats['global_colors']}")
         print_info(f"Global fonts: {stats['global_fonts']}")
+
+        transform_fn = TransformRegistry.get_transform(source, target)
+        if transform_fn is None:
+            converter = get_converter_for_framework(target)
+            if converter is None:
+                print_error(f"No transform available for {source} → {target}")
+                return 1
+            transform_fn = converter.convert
 
         if dry_run:
             print_warning("Dry run - no files will be written")
@@ -589,30 +637,25 @@ def _transform_site_export(
             f.write(styles_css)
         print_success(f"Generated: assets/styles.css")
 
-        # Get the converter
-        transform_fn = TransformRegistry.get_transform(source, target)
-        if not transform_fn:
-            print_error(f"No transform available for {source} → {target}")
-            return 1
-
         # Convert templates (header/footer)
+        extension = get_extension_for_framework(target)
         header = site.get_header()
         if header:
             header_html = transform_fn(header.document.to_dict())
             if isinstance(header_html, str):
-                header_file = output_dir / "_includes" / "header.html"
+                header_file = output_dir / "_includes" / f"header{extension}"
                 with open(header_file, "w", encoding="utf-8") as f:
                     f.write(_extract_body_content(header_html))
-                print_success(f"Generated: _includes/header.html")
+                print_success(f"Generated: _includes/header{extension}")
 
         footer = site.get_footer()
         if footer:
             footer_html = transform_fn(footer.document.to_dict())
             if isinstance(footer_html, str):
-                footer_file = output_dir / "_includes" / "footer.html"
+                footer_file = output_dir / "_includes" / f"footer{extension}"
                 with open(footer_file, "w", encoding="utf-8") as f:
                     f.write(_extract_body_content(footer_html))
-                print_success(f"Generated: _includes/footer.html")
+                print_success(f"Generated: _includes/footer{extension}")
 
         # Convert pages
         success_count = 0
@@ -625,24 +668,20 @@ def _transform_site_export(
 
             try:
                 page_html = transform_fn(page.document.to_dict())
+                slug = Path(page.slug).name
+                filename = f"{slug}{extension}"
+                if extension == ".html" and slug in ("home", "index", "front-page"):
+                    filename = "index.html"
                 if isinstance(page_html, str):
-                    # Rewrite internal links
-                    page_html = _rewrite_links(page_html, link_map)
-
-                    # Wrap with template includes
-                    page_html = _wrap_with_template(page_html, page.title, site)
-
-                    # Determine output filename
-                    if page.slug in ["home", "index", "front-page"]:
-                        filename = "index.html"
-                    else:
-                        filename = f"{page.slug}.html"
-
-                    page_file = output_dir / filename
-                    with open(page_file, "w", encoding="utf-8") as f:
-                        f.write(page_html)
-                    print_success(f"Generated: {filename}")
-                    success_count += 1
+                    if target == "bootstrap":
+                        page_html = _wrap_with_template(_rewrite_links(page_html, link_map), page.title, site)
+                elif extension == ".json" and isinstance(page_html, (dict, list)):
+                    page_html = json.dumps(page_html, indent=2, ensure_ascii=False)
+                else:
+                    raise ValueError(f"Converter returned no {target} output")
+                (output_dir / filename).write_text(page_html, encoding="utf-8")
+                print_success(f"Generated: {filename}")
+                success_count += 1
             except Exception as e:
                 print_error(f"Failed to convert page '{page.title}': {e}")
                 if debug:
@@ -1099,7 +1138,7 @@ For more information, visit: https://github.com/coryhubbell/development-translat
     )
     site_parser.add_argument("source", help="Source framework (e.g., elementor)")
     site_parser.add_argument("target", help="Target framework (e.g., bootstrap)")
-    site_parser.add_argument("directory", help="Input directory path")
+    site_parser.add_argument("directory", help="Input template, export archive, or directory")
     site_parser.add_argument("-o", "--output-dir", help="Output directory path")
     site_parser.add_argument(
         "-n", "--dry-run", action="store_true", help="Preview without writing"

@@ -183,7 +183,7 @@ make verify
 |---|---|
 | Convert one file to one framework | `./devtb transform <source> <target> <file>` |
 | Convert one file to **all 13 other frameworks** | `./devtb transform-all <source> <file>` |
-| Convert a whole directory or site export | `./devtb transform-site <source> <target> <dir>` |
+| Convert a template, directory, or site export | `./devtb transform-site <source> <target> <path>` |
 | Inspect content without converting | `./devtb analyze <framework> <file>` |
 | List the 14 framework keys | `./devtb list-frameworks` |
 | Check a file parses as a framework | `./devtb validate <framework> <file>` |
@@ -215,6 +215,25 @@ Use `divi` for Divi 4 and `divi-5` for Divi 5. Both accept native page and libra
 JSON exports as well as raw builder markup. A library export becomes one output
 document with its layouts in export order. Contact form labels and submit copy
 carry over as text for rebuilding the form on the destination.
+
+### Migrate Bricks and Kadence exports
+
+```bash
+./devtb transform-site bricks gutenberg export.bricks.zip -o bricks-blocks
+./devtb transform-site bricks bootstrap template.json -o bricks-html
+./devtb transform-site kadence gutenberg ./kadence-pages/ -o kadence-blocks
+```
+
+Bricks accepts template JSON, multi-template ZIPs, and the global transfer ZIP.
+A download that wraps the transfer ZIP can supply a `routes.csv` file with
+`Template` and `Path` columns. Kadence accepts block HTML or WordPress pattern
+JSON as single files or in a directory.
+
+These routes emit `site-manifest.json` and `preflight.json` alongside Gutenberg
+block markup or standalone Bootstrap pages. The manifest maps each source
+document to its output. Preflight lists unresolved links, remote images,
+shared dependencies, and integrations that need rebuilding. Use `--dry-run`
+to see the report before writing files.
 
 ### From Python
 
@@ -253,7 +272,7 @@ The `devtb` CLI is a bash wrapper that routes commands to the Python engine
 COMMANDS (Python engine — JSON-native, lossless):
   transform <source> <target> <file>      Transform a file (100% metadata preserved)
   transform-all <source> <file>           Transform to every other framework
-  transform-site <source> <target> <dir>  Transform every file in a directory
+  transform-site <source> <target> <path> Transform a template, export, or directory
   analyze <framework> <file>              Inspect parsed content without converting
 
 COMMANDS (PHP engine utilities):

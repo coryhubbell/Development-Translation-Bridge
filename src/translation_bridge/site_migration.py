@@ -1,0 +1,182 @@
+"""Portable site output and migration preflight for native exports."""
+
+from dataclasses import dataclass, field
+from html import escape, unescape
+from html.parser import HTMLParser
+from pathlib import Path
+import json
+from posixpath import relpath
+import re
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit, urlunsplit
+
+from .parsers.universal import UniversalDocument
+
+
+@dataclass
+class SitePage:
+    id: str
+    title: str
+    kind: str
+    member: str
+    route: str
+    document: UniversalDocument
+    source_url: str = ""
+    source_counts: dict = field(default_factory=dict)
+    rebuild: list = field(default_factory=list)
+
+
+@dataclass
+class SiteExport:
+    framework: str
+    format: str
+    pages: list[SitePage]
+    version: str = ""
+    dependencies: list = field(default_factory=list)
+    issues: list = field(default_factory=list)
+
+
+class ContentInventory(HTMLParser):
+    """Count visible headings and references in source or generated markup."""
+
+    def __init__(self, markup: str):
+        super().__init__()
+        self.headings = 0
+        self.links: list[str] = []
+        self.images: list[str] = []
+        self.feed(markup)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            self.headings += 1
+        elif tag == "a" and attrs.get("href"):
+            self.links.append(attrs["href"])
+        elif tag == "img" and attrs.get("src"):
+            self.images.append(attrs["src"])
+
+    def counts(self) -> dict:
+        return {"headings": self.headings, "links": len(self.links), "images": len(self.images)}
+
+
+def slugify(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+
+
+def _page_filename(page: SitePage) -> str:
+    if page.kind in {"header", "footer"}:
+        return f"templates/{slugify(page.title) or 'layout'}.html"
+    if page.route == "/":
+        return "index.html"
+    parts = [slugify(part) for part in urlsplit(page.route).path.split("/") if part.strip("/")]
+    return "/".join(part for part in parts if part) + ".html" if any(parts) else "page.html"
+
+
+_HREF = re.compile(r"""(?<![\w:-])href=(?P<quote>["'])(?P<url>.*?)(?P=quote)""", re.I)
+
+
+def _rewrite_site_links(markup: str, references: dict[str, str], output: str) -> str:
+    def rewrite(match: re.Match) -> str:
+        url = unescape(match["url"])
+        parsed = urlsplit(url)
+        root = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+        destination = references.get(root.rstrip("/") or "/") if root else None
+        if destination is None:
+            return match[0]
+        relative = relpath(destination, str(Path(output).parent))
+        adjusted = urlunsplit(("", "", relative, parsed.query, parsed.fragment))
+        return f'href="{escape(adjusted, quote=True)}"'
+
+    return _HREF.sub(rewrite, markup)
+
+
+def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dict, dict]:
+    if not site.pages:
+        raise ValueError("Export contains no convertible pages or templates")
+
+    outputs = {_page_filename(page) for page in site.pages}
+    if len(outputs) != len(site.pages):
+        raise ValueError("Source pages map to the same output path")
+
+    references = {}
+    for page in site.pages:
+        output = _page_filename(page)
+        for ref in (page.route, page.source_url):
+            if ref and page.kind not in {"header", "footer"}:
+                references[ref.rstrip("/") or "/"] = output
+
+    files, records, preflight = {}, [], []
+    for page in site.pages:
+        output = _page_filename(page)
+        if not page.document.elements:
+            raise ValueError(f"Parser returned no elements for {page.member}")
+        markup = converter.convert(page.document.to_dict())
+        if not isinstance(markup, str) or not markup.strip():
+            raise ValueError(f"Converter returned no {target} markup for {page.member}")
+        if target == "bootstrap":
+            markup = _rewrite_site_links(markup, references, output)
+        generated = ContentInventory(markup)
+        counts = generated.counts()
+        shortfalls = {
+            kind: expected - counts.get(kind, 0)
+            for kind, expected in page.source_counts.items()
+            if kind in counts and expected > counts[kind]
+        }
+        unresolved = sorted({
+            url for url in generated.links
+            if url.startswith("/") and not url.startswith("//")
+            and (urlsplit(url).path.rstrip("/") or "/") not in references
+        })
+        remote_images = sorted({url for url in generated.images if urlsplit(url).netloc})
+        records.append({
+            "id": page.id, "title": page.title, "kind": page.kind,
+            "source": page.member, "route": page.route, "source_url": page.source_url,
+            "output": output,
+        })
+        preflight.append({
+            "id": page.id, "source": page.member, "source_counts": page.source_counts,
+            "generated_counts": counts, "shortfalls": shortfalls, "rebuild": page.rebuild,
+            "unresolved_links": unresolved, "remote_images": remote_images,
+        })
+        files[output] = markup
+
+    source = {"framework": site.framework, "format": site.format, "version": site.version or None}
+    manifest = {"schema_version": 1, "source": source, "target": target, "pages": records,
+                "dependencies": site.dependencies}
+    report = {
+        "schema_version": 1, "source": source, "target": target, "pages": preflight,
+        "issues": site.issues, "dependencies": site.dependencies,
+    }
+    return files, manifest, report
+
+
+def convert_site(site: SiteExport, target: str, converter, output: Path, dry_run=False) -> dict:
+    """Convert in memory before publishing a new bundle with its two reports."""
+    files, manifest, report = _prepare_output(site, target, converter)
+    if dry_run:
+        return report
+
+    files["site-manifest.json"] = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+    files["preflight.json"] = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+    if output.exists():
+        try:
+            identical = output.is_dir() and all(
+                (output / name).read_text(encoding="utf-8") == content
+                for name, content in files.items()
+            )
+        except OSError:
+            identical = False
+        if identical:
+            return report
+        if not output.is_dir() or any(output.iterdir()):
+            raise ValueError(f"Output directory already contains files: {output}")
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".devtb-site-", dir=output.parent) as temporary:
+        staged = Path(temporary) / "bundle"
+        for name, content in files.items():
+            file = staged / name
+            file.parent.mkdir(exist_ok=True, parents=True)
+            file.write_text(content, encoding="utf-8")
+        staged.replace(output)
+    return report
