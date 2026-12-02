@@ -1648,81 +1648,9 @@ if __name__ == "__main__":
     pytest.main([__file__, "-v"])
 
 
-def _beaver_serialized(value):
-    """Encode the PHP export subset used by the Beaver regression fixtures."""
-    from types import SimpleNamespace
-
-    if value is None:
-        return "N;"
-    if isinstance(value, int):
-        return f"i:{value};"
-    if isinstance(value, str):
-        return f's:{len(value.encode("utf-8"))}:"{value}";'
-    if isinstance(value, SimpleNamespace):
-        fields = vars(value)
-        prefix = f'O:8:"stdClass":{len(fields)}:'
-    else:
-        fields = dict(enumerate(value)) if isinstance(value, list) else value
-        prefix = f"a:{len(fields)}:"
-    payload = "".join(_beaver_serialized(key) + _beaver_serialized(val) for key, val in fields.items())
-    return prefix + "{" + payload + "}"
-
-
 @pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
 def test_native_beaver_box_and_themer_placement(tmp_path, target):
-    from types import SimpleNamespace
-    from xml.sax.saxutils import escape
-
-    fixture = tmp_path / "exports"
-    fixture.mkdir()
-    header = {
-        "outer": SimpleNamespace(node="outer", type="module", settings=SimpleNamespace(type="box")),
-        "inner": SimpleNamespace(node="inner", parent="outer", type="module",
-                                 settings=SimpleNamespace(type="box")),
-        "copy": SimpleNamespace(
-            node="copy", parent="inner", type="module",
-            settings=SimpleNamespace(
-                type="rich-text", text='<p>Café — <a href="/kit/">Kit</a></p>',
-                bb_css_code=".fl-rich-text { padding: 3px }", bb_js_code="/* exported node code */",
-            ),
-        ),
-    }
-    template = {
-        "head": SimpleNamespace(node="head", type="module", settings=SimpleNamespace(
-            type="heading", heading="Site heading", tag="h1",
-            connections=SimpleNamespace(heading=SimpleNamespace(object="site", property="title")),
-        )),
-        "custom": SimpleNamespace(
-            node="custom", type="module", settings=SimpleNamespace(
-                type="html", html='<div><a href="#details">Details</a><script>/* show as source */</script></div>',
-            ),
-        ),
-    }
-
-    (fixture / "templates-header.dat").write_text(
-        _beaver_serialized({"header": [SimpleNamespace(name="Shared", nodes=header)]}),
-        encoding="utf-8",
-    )
-    meta = {
-        "_fl_builder_data": _beaver_serialized(template),
-        "_fl_theme_layout_type": "part",
-        "_fl_theme_layout_hook": "fl_before_content",
-        "_fl_theme_layout_order": "2",
-        "_fl_theme_builder_locations": _beaver_serialized([{"type": "post", "id": "7"}]),
-        "_fl_theme_builder_logic": _beaver_serialized([[{"type": "user-role", "value": "subscriber"}]]),
-    }
-    postmeta = "".join(
-        f"<wp:postmeta><wp:meta_key>{key}</wp:meta_key>"
-        f"<wp:meta_value>{escape(value)}</wp:meta_value></wp:postmeta>"
-        for key, value in meta.items()
-    )
-    export = f"""<rss xmlns:wp="http://wordpress.org/export/1.2/"><channel>
-    <wp:wxr_version>1.2</wp:wxr_version>
-    <item><title>Shared</title><wp:post_id>10</wp:post_id>
-    <wp:post_type>fl-theme-layout</wp:post_type><wp:post_name>shared</wp:post_name>{postmeta}</item>
-    <item><title>Ignored WordPress content</title><wp:post_type>page</wp:post_type></item>
-    </channel></rss>"""
-    (fixture / "site.xml").write_text(export, encoding="utf-8")
+    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "beaver-builder" / "site"
 
     out = tmp_path / "result"
     dry = run_site("beaver-builder", target, fixture, out, "--dry-run")

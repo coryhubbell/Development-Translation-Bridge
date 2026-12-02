@@ -10,19 +10,19 @@ namespace DEVTB\TranslationBridge\Parsers;
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
 use DEVTB\TranslationBridge\Utils\DEVTB_Portable_Markup;
 use DEVTB\TranslationBridge\Utils\DEVTB_Shortcode_Helper;
+use DEVTB\TranslationBridge\Utils\DEVTB_WXR_Export;
 
 class DEVTB_WPBakery_WXR_Parser {
 
-	private const CONTENT_NS = 'http://purl.org/rss/1.0/modules/content/';
 	private const REBUILD = 'Reconnect this shortcode or builder feature on the destination.';
 
 	public static function matches( string $content ): bool {
-		return (bool) preg_match( '/^(?:\xEF\xBB\xBF)?(?:\s++|<!--.*?-->)*<(?:(?:\?xml|rss)\b|!DOCTYPE\b)/is', $content );
+		return DEVTB_WXR_Export::matches( $content );
 	}
 
 	/** @return array{components: DEVTB_Component[], report: array} */
 	public function parse( string $xml ): array {
-		$items = self::read_items( $xml );
+		$items = DEVTB_WXR_Export::items( $xml, [ '_wpb_shortcodes_custom_css', '_wpb_post_custom_css', '_wp_attachment_image_alt' ] );
 		$media = [];
 		foreach ( $items as $item ) {
 			if ( $item['type'] === 'attachment' && $item['id'] !== '' ) {
@@ -78,49 +78,6 @@ class DEVTB_WPBakery_WXR_Parser {
 				'preflight' => [ 'schema_version' => 1, 'pages' => $preflight ],
 			],
 		];
-	}
-
-	/** Copy only direct WordPress export fields from the parsed XML. */
-	private static function read_items( string $xml ): array {
-		if ( ! class_exists( '\DOMDocument' ) ) {
-			throw new \InvalidArgumentException( 'WordPress export conversion requires the PHP DOM extension.' );
-		}
-		// WordPress emits UTF-8. Reject XML declarations that could load or expand entities.
-		if ( preg_match( '/<!\s*(?:DOCTYPE|ENTITY)\b/i', str_replace( "\0", '', $xml ) ) ) {
-			throw new \InvalidArgumentException( 'WordPress exports must not include entity declarations.' );
-		}
-		$doc = new \DOMDocument();
-		if ( ! $doc->loadXML( $xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_COMPACT ) || $doc->doctype !== null ) {
-			throw new \InvalidArgumentException( 'Expected a valid WordPress WXR export.' );
-		}
-		$xpath = new \DOMXPath( $doc );
-		$version = $xpath->query( '/rss/channel/*[local-name()="wxr_version" and (starts-with(namespace-uri(),"http://wordpress.org/export/") or starts-with(namespace-uri(),"https://wordpress.org/export/"))]' )->item( 0 );
-		if ( ! $version ) {
-			throw new \InvalidArgumentException( 'Expected a WordPress WXR export.' );
-		}
-		$xpath->registerNamespace( 'wp', $version->namespaceURI );
-		$xpath->registerNamespace( 'content', self::CONTENT_NS );
-		$items = [];
-		foreach ( $xpath->query( '/rss/channel/item' ) as $item ) {
-			$meta = [];
-			foreach ( $xpath->query( './wp:postmeta', $item ) as $entry ) {
-				$key = $xpath->evaluate( 'string(wp:meta_key)', $entry );
-				if ( in_array( $key, [ '_wpb_shortcodes_custom_css', '_wpb_post_custom_css', '_wp_attachment_image_alt' ], true ) ) {
-					$meta[ $key ] = $xpath->evaluate( 'string(wp:meta_value)', $entry );
-				}
-			}
-			$items[] = [
-				'id'         => $xpath->evaluate( 'string(wp:post_id)', $item ),
-				'type'       => $xpath->evaluate( 'string(wp:post_type)', $item ),
-				'title'      => $xpath->evaluate( 'string(title)', $item ),
-				'slug'       => $xpath->evaluate( 'string(wp:post_name)', $item ),
-				'url'        => $xpath->evaluate( 'string(link)', $item ),
-				'content'    => $xpath->evaluate( 'string(content:encoded)', $item ),
-				'attachment' => $xpath->evaluate( 'string(wp:attachment_url)', $item ),
-				'meta'       => $meta,
-			];
-		}
-		return $items;
 	}
 
 	/** Tokenize nested shortcodes and keep unwrapped HTML in document order. */

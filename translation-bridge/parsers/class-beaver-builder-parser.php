@@ -19,6 +19,7 @@ namespace DEVTB\TranslationBridge\Parsers;
 use DEVTB\TranslationBridge\Core\DEVTB_Parser_Interface;
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
 use DEVTB\TranslationBridge\Utils\DEVTB_CSS_Helper;
+use DEVTB\TranslationBridge\Utils\DEVTB_PHP_Export_Data;
 
 /**
  * Class DEVTB_Beaver_Builder_Parser
@@ -80,10 +81,7 @@ class DEVTB_Beaver_Builder_Parser implements DEVTB_Parser_Interface {
 	public function parse( $content ): array {
 		// Handle serialized PHP string
 		if ( is_string( $content ) ) {
-			$content = maybe_unserialize( $content );
-			if ( ! is_array( $content ) ) {
-				return [];
-			}
+			$content = $this->read_export_data( $content );
 		}
 
 		if ( ! is_array( $content ) ) {
@@ -586,7 +584,7 @@ class DEVTB_Beaver_Builder_Parser implements DEVTB_Parser_Interface {
 	public function validate( $content ): bool {
 		// Handle serialized string
 		if ( is_string( $content ) ) {
-			$content = maybe_unserialize( $content );
+			$content = $this->read_export_data( $content );
 		}
 
 		// Must be an array of node objects
@@ -622,6 +620,14 @@ class DEVTB_Beaver_Builder_Parser implements DEVTB_Parser_Interface {
 	 */
 	public function is_valid_content( $content ): bool {
 		return $this->validate( $content );
+	}
+
+	private function read_export_data( string $content ): mixed {
+		try {
+			return DEVTB_PHP_Export_Data::read( $content );
+		} catch ( \InvalidArgumentException ) {
+			return null;
+		}
 	}
 
 	/**

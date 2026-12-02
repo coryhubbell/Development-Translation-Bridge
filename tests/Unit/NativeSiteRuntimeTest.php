@@ -42,6 +42,73 @@ class NativeSiteRuntimeTest extends TestCase {
 	}
 
 	#[DataProvider( 'targets' )]
+	public function testBeaverDataAndThemerWxrKeepLayoutBoundariesAndPlacement( string $target ): void {
+		$source = [
+			'templates-header.dat' => self::fixture( 'beaver-builder/site/templates-header.dat' ),
+			'site.xml' => self::fixture( 'beaver-builder/site/site.xml' ),
+		];
+		$translator = new DEVTB_Translator();
+		$output = $translator->translate( $source['templates-header.dat'], 'beaver-builder', $target );
+		$this->assertIsString( $output );
+		$this->assertStringContainsString( 'Café — <a href="/kit/">Kit</a>', $output );
+		$this->assertSame( 'beaver-template-data', $translator->get_stats()['site']['manifest']['source']['format'] );
+		$this->assertSame( [ 'type' => 'header' ], $translator->get_stats()['site']['manifest']['pages'][0]['placement'] );
+
+		$output = $translator->translate( $source['site.xml'], 'beaver-builder', $target );
+		$this->assertIsString( $output );
+		$this->assertStringContainsString( 'Site heading</h1>', $output );
+		$this->assertStringContainsString( '&lt;script&gt;', $output );
+		$this->assertStringNotContainsString( '<script>', $output );
+		$site = $translator->get_stats()['site'];
+		$part = $site['manifest']['pages'][0];
+		$preflight = $site['preflight']['pages'][0];
+		$this->assertSame( 'templates/part/shared.html', $part['output'] );
+		$placement = [ 'type' => 'part', 'locations' => [ [ 'type' => 'post', 'id' => '7' ] ],
+			'logic' => [ [ [ 'type' => 'user-role', 'value' => 'subscriber' ] ] ], 'hook' => 'fl_before_content', 'order' => '2' ];
+		$this->assertEquals( $placement, $part['placement'] );
+		$this->assertSame( $part['placement'], $preflight['placement'] );
+		$this->assertSame( [ 'links' => 1 ], (array) $preflight['shortfalls'] );
+		$this->assertContains( 'dynamic-fields', array_column( $preflight['rebuild'], 'type' ) );
+		$this->assertContains( 'custom-html', array_column( $preflight['rebuild'], 'type' ) );
+		$this->assertIsString( $translator->translate( $this->archive( $source ), 'beaver-builder', $target ) );
+		$this->assertSame( [ 'templates/part/shared.html', 'templates/header/shared.html' ],
+			array_column( $translator->get_stats()['site']['manifest']['pages'], 'output' ) );
+	}
+
+	public function testBeaverWxrResolvesPhotoFromAttachmentMetadata(): void {
+		$record = [
+			'photo' => (object) [ 'node' => 'photo', 'type' => 'module', 'settings' => (object) [ 'type' => 'photo', 'photo' => 81 ] ],
+			'heading' => (object) [ 'node' => 'heading', 'type' => 'module', 'settings' => (object) [
+				'type' => 'heading', 'heading' => '', 'connections' => (object) [ 'heading' => (object) [ 'object' => 'post', 'property' => 'title' ] ],
+			] ],
+		];
+		$meta = serialize( $record );
+		$xml = '<rss xmlns:wp="http://wordpress.org/export/1.2/"><channel><wp:wxr_version>1.2</wp:wxr_version>'
+			. '<item><title>Photo</title><wp:post_id>42</wp:post_id><wp:post_type>page</wp:post_type>'
+			. '<wp:postmeta><wp:meta_key>_fl_builder_data</wp:meta_key><wp:meta_value><![CDATA[' . $meta . ']]></wp:meta_value></wp:postmeta></item>'
+			. '<item><wp:post_type>attachment</wp:post_type><wp:post_id>81</wp:post_id>'
+			. '<wp:attachment_url>https://example.test/beaver.png</wp:attachment_url><wp:postmeta>'
+			. '<wp:meta_key>_wp_attachment_image_alt</wp:meta_key><wp:meta_value>Proof photo</wp:meta_value></wp:postmeta></item></channel></rss>';
+		$translator = new DEVTB_Translator();
+		$output = $translator->translate( $xml, 'beaver-builder', 'gutenberg' );
+		$this->assertIsString( $output );
+		$this->assertStringContainsString( 'src="https://example.test/beaver.png" alt="Proof photo"', $output );
+		$this->assertStringContainsString( 'data-devtb-dynamic="beaver-heading">Beaver heading needs destination setup.', $output );
+		$this->assertSame( [ 'https://example.test/beaver.png' ], $translator->get_stats()['site']['preflight']['pages'][0]['remote_images'] );
+	}
+
+	public function testBeaverRejectsUnsupportedSerializedData(): void {
+		$translator = new DEVTB_Translator();
+		$parser = new \DEVTB\TranslationBridge\Parsers\DEVTB_Beaver_Builder_Parser();
+		$invalid = 'O:5:"Other":0:{}';
+		$this->assertFalse( $translator->translate( $invalid, 'beaver-builder', 'bootstrap', [ 'site_filename' => 'export.dat' ] ) );
+		$this->assertFalse( $parser->is_valid_content( $invalid ) );
+		$this->assertSame( [], $parser->parse( $invalid ) );
+		$this->assertFalse( $translator->translate( 'a:0:{} extra', 'beaver-builder', 'gutenberg',
+			[ 'site_filename' => 'export.dat' ] ) );
+	}
+
+	#[DataProvider( 'targets' )]
 	public function testBricksTemplateAndGlobalArchiveKeepBoundariesAndDependencies( string $target ): void {
 		$home = self::fixture( 'bricks/site/home.json' );
 		$translator = new DEVTB_Translator();

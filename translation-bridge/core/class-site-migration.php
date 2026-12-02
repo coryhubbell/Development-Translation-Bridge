@@ -8,6 +8,7 @@
 namespace DEVTB\TranslationBridge\Core;
 
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
+use DEVTB\TranslationBridge\Parsers\DEVTB_Beaver_Site;
 use DEVTB\TranslationBridge\Parsers\DEVTB_Bricks_Site;
 use DEVTB\TranslationBridge\Parsers\DEVTB_Divi_Theme_Site;
 use DEVTB\TranslationBridge\Parsers\DEVTB_Elementor_Kit;
@@ -22,8 +23,11 @@ final class DEVTB_Site_Migration {
 
 	public static function read( $content, string $framework, array $options ): ?array {
 		$framework = strtolower( trim( $framework ) );
+		if ( in_array( $framework, [ 'beaver-builder', 'beaverbuilder', 'beaver' ], true ) ) {
+			return ( new DEVTB_Beaver_Site() )->read( $content, self::source_filename( $options ) );
+		}
 		if ( in_array( $framework, [ 'bricks', 'kadence', 'kadenceblocks', 'kadence-blocks' ], true ) ) {
-			return self::read_bricks_or_kadence( $content, $framework, $options );
+			return self::read_bricks_or_kadence( $content, $framework, self::source_filename( $options ) );
 		}
 		if ( in_array( $framework, [ 'elementor', 'elementor-4', 'elementor4', 'elementor-atomic' ], true )
 			&& DEVTB_Site_Archive::matches( $content ) ) {
@@ -53,9 +57,15 @@ final class DEVTB_Site_Migration {
 		return ( new DEVTB_Divi_Theme_Site() )->read( $export, $components );
 	}
 
-	private static function read_bricks_or_kadence( $content, string $framework, array $options ): ?array {
+	private static function source_filename( array $options ): string {
 		$filename = self::text( $options['site_filename'] ?? '' );
-		$filename = preg_match( '~^[^/\\\\\x00-\x1f]{1,160}\.(?:json|html|txt)$~iDu', $filename ) ? $filename : '';
+		return preg_match( '~^[^/\\\\\x00-\x1f]{1,160}\.(?:json|html|txt|xml|dat)$~iDu', $filename ) ? $filename : '';
+	}
+
+	private static function read_bricks_or_kadence( $content, string $framework, string $filename ): ?array {
+		if ( ! preg_match( '/\.(?:json|html|txt)$/iD', $filename ) ) {
+			$filename = '';
+		}
 		$bricks = $framework === 'bricks';
 		if ( DEVTB_Site_Archive::matches( $content ) ) {
 			return $bricks ? ( new DEVTB_Bricks_Site() )->archive( $content ) : ( new DEVTB_Kadence_Site() )->archive( $content );
@@ -190,7 +200,7 @@ final class DEVTB_Site_Migration {
 				'source_counts' => $page['source_counts'], 'generated_counts' => $actual['counts'],
 				'shortfalls' => (object) $shortfalls, 'rebuild' => $page['rebuild'], 'unresolved_links' => array_values( array_unique( $unresolved ) ),
 				'remote_images' => $remote, 'media_queries' => $page['media_queries'],
-			];
+			] + array_intersect_key( $page, [ 'placement' => true ] );
 			$sections[] = $target === 'bootstrap' ? self::preview_links( $markup, $references ) : $markup;
 		}
 		$markup = implode( "\n\n", $sections );

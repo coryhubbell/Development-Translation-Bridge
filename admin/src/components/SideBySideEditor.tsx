@@ -21,6 +21,7 @@ const siteFileTypes: Partial<Record<Framework, string[]>> = {
   'divi-5': ['.json'],
   bricks: ['.json', '.zip'],
   kadence: ['.html', '.txt', '.json', '.zip'],
+  'beaver-builder': ['.xml', '.dat', '.json', '.zip'],
 };
 
 function SideBySideEditor() {
