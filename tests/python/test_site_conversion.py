@@ -1700,7 +1700,10 @@ def test_native_beaver_box_and_themer_placement(tmp_path, target):
                                  settings=SimpleNamespace(type="box")),
         "copy": SimpleNamespace(
             node="copy", parent="inner", type="module",
-            settings=SimpleNamespace(type="rich-text", text='<p>Café — <a href="/kit/">Kit</a></p>'),
+            settings=SimpleNamespace(
+                type="rich-text", text='<p>Café — <a href="/kit/">Kit</a></p>',
+                bb_css_code=".fl-rich-text { padding: 3px }", bb_js_code="/* exported node code */",
+            ),
         ),
     }
     template = {
@@ -1773,6 +1776,10 @@ def test_native_beaver_box_and_themer_placement(tmp_path, target):
     assert entry["shortfalls"] == {"links": 1}
     assert {item["type"] for item in entry["rebuild"]} == {"dynamic-fields", "custom-html", "themer-placement"}
     assert report["pages"][1]["shortfalls"] == {}
+    assert {(item["type"], item.get("node")) for item in report["pages"][1]["rebuild"]} >= {
+        ("css", "copy"), ("js", "copy"),
+    }
+    assert "exported node code" not in header_markup
 
 
 def test_beaver_rejects_non_data_objects_before_publishing(tmp_path):

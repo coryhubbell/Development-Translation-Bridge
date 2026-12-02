@@ -113,6 +113,10 @@ def _page(member, source_id, title, route, kind, data, *, url="", media=None, se
             for key in ("link", "link_url", "photo_url", "photo_src"):
                 if "(Beaver dynamic field)" in str(fields.get(key, "")):
                     fields[key] = ""
+        for field, key in (("css", "bb_css_code"), ("js", "bb_js_code")):
+            if fields.get(key):
+                rebuild.append({"type": field, "node": node_id,
+                                "reason": f"Review the node's custom {field.upper()}"})
         if fields.get("visibility_logic") not in (None, "", [], {}, "[]"):
             rebuild.append({"type": "visibility", "node": node_id,
                             "reason": "Recreate the node's visibility rules"})
