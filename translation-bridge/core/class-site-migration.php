@@ -8,9 +8,12 @@
 namespace DEVTB\TranslationBridge\Core;
 
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
+use DEVTB\TranslationBridge\Parsers\DEVTB_Bricks_Site;
 use DEVTB\TranslationBridge\Parsers\DEVTB_Divi_Theme_Site;
 use DEVTB\TranslationBridge\Parsers\DEVTB_Elementor_Kit;
+use DEVTB\TranslationBridge\Parsers\DEVTB_Kadence_Site;
 use DEVTB\TranslationBridge\Utils\DEVTB_Portable_Markup;
+use DEVTB\TranslationBridge\Utils\DEVTB_Site_Archive;
 
 final class DEVTB_Site_Migration {
 	const ZIP_PREFIX = 'data:application/zip;base64,';
@@ -19,8 +22,11 @@ final class DEVTB_Site_Migration {
 
 	public static function read( $content, string $framework, array $options ): ?array {
 		$framework = strtolower( trim( $framework ) );
+		if ( in_array( $framework, [ 'bricks', 'kadence', 'kadenceblocks', 'kadence-blocks' ], true ) ) {
+			return self::read_bricks_or_kadence( $content, $framework, $options );
+		}
 		if ( in_array( $framework, [ 'elementor', 'elementor-4', 'elementor4', 'elementor-atomic' ], true )
-			&& is_string( $content ) && ( str_starts_with( $content, self::ZIP_PREFIX ) || str_starts_with( $content, "PK\x03\x04" ) ) ) {
+			&& DEVTB_Site_Archive::matches( $content ) ) {
 			return ( new DEVTB_Elementor_Kit() )->read( $content );
 		}
 		if ( ! in_array( $framework, [ 'divi', 'divi-5', 'divi5' ], true ) ) {
@@ -45,6 +51,36 @@ final class DEVTB_Site_Migration {
 			}
 		}
 		return ( new DEVTB_Divi_Theme_Site() )->read( $export, $components );
+	}
+
+	private static function read_bricks_or_kadence( $content, string $framework, array $options ): ?array {
+		$filename = self::text( $options['site_filename'] ?? '' );
+		$filename = preg_match( '~^[^/\\\\\x00-\x1f]{1,160}\.(?:json|html|txt)$~iDu', $filename ) ? $filename : '';
+		$bricks = $framework === 'bricks';
+		if ( DEVTB_Site_Archive::matches( $content ) ) {
+			return $bricks ? ( new DEVTB_Bricks_Site() )->archive( $content ) : ( new DEVTB_Kadence_Site() )->archive( $content );
+		}
+		if ( ! $bricks && ! is_string( $content ) ) {
+			return null;
+		}
+		if ( ! $bricks && $filename !== '' ) {
+			return ( new DEVTB_Kadence_Site() )->document( $content, $filename );
+		}
+		if ( is_string( $content ) && ! preg_match( '/^\s*[\[{]/', self::without_bom( $content ) ) ) {
+			return null;
+		}
+		if ( is_string( $content ) && strlen( $content ) > self::MAX_INPUT ) {
+			throw new \InvalidArgumentException( 'The site export exceeds 10 MB.' );
+		}
+		$data = self::object( is_string( $content ) ? json_decode( self::without_bom( $content ), true, 128 ) : $content );
+		if ( $bricks && DEVTB_Bricks_Site::elements( $data ) && ( $filename !== '' || ! array_is_list( $data ) ) ) {
+			return ( new DEVTB_Bricks_Site() )->template( $data, $filename ?: 'template.json' );
+		}
+		if ( ! $bricks && ( $data['__file'] ?? '' ) === 'wp_block' ) {
+			$title = self::slug( self::text( $data['title'] ?? '' ) ) ?: 'pattern';
+			return ( new DEVTB_Kadence_Site() )->document( $content, $title . '.json' );
+		}
+		return null;
 	}
 
 	public static function object( $value ): array {
@@ -95,6 +131,9 @@ final class DEVTB_Site_Migration {
 			$anchor = 'devtb-site-' . self::slug( $page['id'] ) . '-' . substr( sha1( $page['route'] ), 0, 8 );
 			$parts = array_filter( array_map( [ self::class, 'slug' ], explode( '/', $page['route'] ) ) );
 			$output = ( $parts ? implode( '/', $parts ) : 'index' ) . '.html';
+			if ( $site['source']['framework'] === 'bricks' && in_array( $page['kind'], [ 'header', 'footer' ], true ) ) {
+				$output = 'templates/' . ( self::slug( $page['title'] ) ?: $page['kind'] ) . '.html';
+			}
 			if ( isset( $outputs[$output] ) ) {
 				throw new \InvalidArgumentException( 'Two site documents resolve to the same output path.' );
 			}

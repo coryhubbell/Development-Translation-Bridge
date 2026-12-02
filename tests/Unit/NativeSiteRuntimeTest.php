@@ -23,6 +23,80 @@ class NativeSiteRuntimeTest extends TestCase {
 		return file_get_contents( DEVTB_ROOT . '/tests/fixtures/' . $path );
 	}
 
+	private function archive( array $members ): string {
+		if ( ! class_exists( ZipArchive::class ) ) {
+			$this->markTestSkipped( 'Site archive coverage requires PHP ZIP.' );
+		}
+		$path = tempnam( sys_get_temp_dir(), 'devtb-site-test-' );
+		try {
+			$archive = new ZipArchive();
+			$this->assertTrue( $archive->open( $path, ZipArchive::OVERWRITE ) );
+			foreach ( $members as $name => $bytes ) {
+				$archive->addFromString( $name, $bytes );
+			}
+			$this->assertTrue( $archive->close() );
+			return file_get_contents( $path );
+		} finally {
+			unlink( $path );
+		}
+	}
+
+	#[DataProvider( 'targets' )]
+	public function testBricksTemplateAndGlobalArchiveKeepBoundariesAndDependencies( string $target ): void {
+		$home = self::fixture( 'bricks/site/home.json' );
+		$translator = new DEVTB_Translator();
+		$this->assertIsString( $translator->translate( $home, 'bricks', $target ) );
+		$this->assertSame( 'template-json', $translator->get_stats()['site']['manifest']['source']['format'] );
+		$inner = $this->archive( [
+			'manifest.json' => self::fixture( 'bricks/site/manifest.json' ),
+			'structure/templates/home.json' => $home,
+			'structure/templates/guide.json' => self::fixture( 'bricks/site/guide.json' ),
+		] );
+		$this->assertIsString( $translator->translate( $inner, 'bricks', $target ) );
+		$this->assertContains( 'inferred_routes', array_column( $translator->get_stats()['site']['preflight']['issues'], 'type' ) );
+		$outer = $this->archive( [ 'site.bricks.zip' => $inner, 'routes.csv' => "Template,Path\nHome,/\nGuide,/guide/\n" ] );
+		$output = $translator->translate( 'data:application/zip;base64,' . base64_encode( $outer ), 'bricks', $target );
+		$this->assertIsString( $output );
+		$site = $translator->get_stats()['site'];
+		$this->assertSame( 'global-zip', $site['manifest']['source']['format'] );
+		$this->assertSame( '2.4.6', $site['manifest']['source']['version'] );
+		$this->assertSame( [ 'index.html', 'guide.html' ], array_column( $site['manifest']['pages'], 'output' ) );
+		$this->assertSame( [ 'missing' ], $site['preflight']['issues'][0]['missing'] );
+		$this->assertSame( [], (array) $site['preflight']['pages'][0]['shortfalls'] );
+		$href = $target === 'bootstrap' ? '#' . $site['manifest']['pages'][1]['anchor'] : '/guide/';
+		$this->assertStringContainsString( 'href="' . $href . '"', $output );
+		$this->assertStringContainsString( 'Your phone', $output );
+		$this->assertStringContainsString( 'Send request', $output );
+		$this->assertStringNotContainsString( '<form', $output );
+	}
+
+	#[DataProvider( 'targets' )]
+	public function testKadenceBlocksPatternsAndArchiveKeepNestedButtons( string $target ): void {
+		$native = self::fixture( 'kadence/native-3.9.2.html' );
+		$pattern = wp_json_encode( [ '__file' => 'wp_block', 'title' => 'Field Guide', 'content' => $native ] );
+		$translator = new DEVTB_Translator();
+		$this->assertIsString( $translator->translate( $native, 'kadence', $target ) );
+		$this->assertArrayNotHasKey( 'site', $translator->get_stats() );
+		$output = $translator->translate( $native, 'kadence', $target, [ 'site_filename' => 'home.html' ] );
+		$this->assertIsString( $output );
+		$this->assertSame( 'block-html', $translator->get_stats()['site']['manifest']['source']['format'] );
+		$this->assertStringContainsString( 'href="/field-guide/"', $output );
+		$this->assertStringContainsString( 'href="/details/"', $output );
+		$this->assertIsString( $translator->translate( $pattern, 'kadence', $target ) );
+		$this->assertSame( 'pattern-json', $translator->get_stats()['site']['manifest']['source']['format'] );
+		$archive = $this->archive( [ 'home.html' => $native, 'field-guide.json' => $pattern ] );
+		$output = $translator->translate( $archive, 'kadence', $target );
+		$this->assertIsString( $output );
+		$site = $translator->get_stats()['site'];
+		$this->assertSame( [ '/field-guide/', '/' ], array_column( $site['manifest']['pages'], 'route' ) );
+		foreach ( $site['preflight']['pages'] as $page ) {
+			$this->assertSame( 2, $page['source_counts']['links'] );
+			$this->assertSame( [], (array) $page['shortfalls'] );
+		}
+		$this->assertSame( 2, substr_count( $output, 'See the details' ) );
+		$this->assertSame( 2, substr_count( $output, 'Read the field guide' ) );
+	}
+
 	#[DataProvider( 'targets' )]
 	public function testElementorWebsiteTemplateKeepsItsMixedPagesAndSharedDesign( string $target ): void {
 		if ( ! class_exists( ZipArchive::class ) ) {

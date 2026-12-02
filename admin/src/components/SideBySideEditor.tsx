@@ -12,13 +12,22 @@ import CorrectionPanel from './Corrections/CorrectionPanel';
 import Toolbar from './Layout/Toolbar';
 import FrameworkSelector from './Layout/FrameworkSelector';
 import { useEditorStore } from '@/store/editorStore';
+import type { Framework } from '@/types';
+
+const siteFileTypes: Partial<Record<Framework, string[]>> = {
+  elementor: ['.zip'],
+  'elementor-4': ['.zip'],
+  divi: ['.json'],
+  'divi-5': ['.json'],
+  bricks: ['.json', '.zip'],
+  kadence: ['.html', '.txt', '.json', '.zip'],
+};
 
 function SideBySideEditor() {
   const { editor, isTranslating, siteExport, siteReport, setSiteExport } = useEditorStore();
-  const exportExtension = ['gutenberg', 'bootstrap'].includes(editor.targetFramework)
-    ? ['elementor', 'elementor-4'].includes(editor.sourceFramework) ? '.zip'
-      : ['divi', 'divi-5'].includes(editor.sourceFramework) ? '.json' : ''
-    : '';
+  const exportExtensions = ['gutenberg', 'bootstrap'].includes(editor.targetFramework)
+    ? (siteFileTypes[editor.sourceFramework] ?? [])
+    : [];
 
   function downloadSiteReport() {
     if (!siteReport) return;
@@ -96,20 +105,23 @@ function SideBySideEditor() {
             </div>
           )}
         </div>
-        {exportExtension && (
+        {exportExtensions.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-gray-700 dark:text-gray-200">
             <label className="btn btn-secondary cursor-pointer">
               <span>Open site export</span>
               <input
                 type="file"
                 aria-label="Open site export"
-                accept={exportExtension}
+                accept={exportExtensions.join(',')}
                 className="sr-only"
                 disabled={isTranslating}
                 onChange={(event) => {
                   const file = event.currentTarget.files?.[0];
-                  if (file?.name.toLowerCase().endsWith(exportExtension)) setSiteExport(file);
-                  else if (file) useEditorStore.getState().showNotification('error', `Choose a ${exportExtension} site export.`);
+                  if (file && exportExtensions.some((extension) => file.name.toLowerCase().endsWith(extension))) {
+                    setSiteExport(file);
+                  } else if (file) {
+                    useEditorStore.getState().showNotification('error', 'Choose a supported site export: ' + exportExtensions.join(', '));
+                  }
                   event.currentTarget.value = '';
                 }}
               />

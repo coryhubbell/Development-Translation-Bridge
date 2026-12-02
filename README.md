@@ -220,19 +220,26 @@ Gutenberg or Bootstrap. WPBakery pages remain separate sections in export order
 with supported page CSS and responsive breakpoints. The authenticated REST
 response includes the page manifest and preflight report under `stats.site`.
 
-For a whole site, choose **Elementor** or **Elementor 4** and open its
-Website Template ZIP, or choose **Divi 5** and open the Theme Builder JSON.
-Select Gutenberg or Bootstrap and click **Translate**. The theme produces
-one result with a section per document and a downloadable site report.
-The report includes routes, layout assignments, bundled images, and features
-that need destination setup. Elementor ZIP intake uses the PHP ZIP extension.
-Keep uploads at or below 10 MB and within your server's request size limit.
+For a whole site, select the source framework and use **Open site export**.
 
-With the authenticated `/devtb/v2/translate` API, send the Elementor ZIP as
-`data:application/zip;base64,` followed by its base64 bytes in `content`.
-Send Divi's JSON as text in `content`. For Divi components, supply companion
-export JSON text in `options.divi_components`. Use the standalone CLI to write
-separate page files, WordPress import packages, and offline Bootstrap bundles.
+- **Elementor** and **Elementor 4** accept Website Template ZIP files.
+- **Divi 5** accepts Theme Builder JSON.
+- **Bricks** accepts native template JSON, Global Export ZIPs, and bundles with a route CSV.
+- **Kadence** accepts block HTML or text, WordPress pattern JSON, and ZIPs containing these documents.
+
+Select Gutenberg or Bootstrap and click **Translate**. The theme produces one
+result with a section per document and a downloadable site report. The report
+includes routes, layout assignments, asset references, and features that need
+destination setup. ZIP intake uses PHP ZIP. Keep uploads at or below 10 MB and
+within your server's request size limit.
+
+With the authenticated `/devtb/v2/translate` API, send ZIP files as
+`data:application/zip;base64,` followed by their base64 bytes in `content`.
+Send builder JSON or Kadence block markup as text in `content`. Provide
+`options.site_filename` to retain the source document name and select the site
+route for raw Kadence markup or flat Bricks JSON. For Divi components, supply
+companion export JSON text in `options.divi_components`. The standalone CLI
+writes separate page files, WordPress import packages, and offline Bootstrap bundles.
 
 ### Package an import for WordPress
 

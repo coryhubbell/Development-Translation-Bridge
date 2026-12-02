@@ -12,6 +12,7 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 ### Added
 
 - Convert native Elementor Website Template ZIPs and Divi Theme Builder JSON in the WordPress theme. Preserve document boundaries, supported shared styles, and layout assignments in Gutenberg and Bootstrap output, with a downloadable migration report.
+- Convert Bricks template JSON and Global Export ZIPs and Kadence block and pattern collections in the WordPress theme. Preserve portable content and report routes, dependencies, and destination rebuilds.
 
 ## [5.5.0]
 

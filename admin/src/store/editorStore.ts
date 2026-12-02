@@ -339,6 +339,7 @@ export const useEditorStore = create<EditorStoreState>()(
               source: sourceFramework,
               target: targetFramework,
               content: siteExport ? await readSiteExport(siteExport) : sourceCode,
+              options: siteExport ? { site_filename: siteExport.name } : undefined,
             });
 
             if (siteExport && (get().siteExport !== siteExport || get().editor.targetFramework !== targetFramework)) {

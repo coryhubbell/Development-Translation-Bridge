@@ -1,0 +1,26 @@
+{
+  "schema": "bricks/unified-global-transfer",
+  "version": 1,
+  "site": {
+    "bricksVersion": "2.4.6"
+  },
+  "types": {
+    "templates": {
+      "items": [
+        {
+          "path": "structure/templates/home.json",
+          "requires": {
+            "classes": [
+              {
+                "id": "missing"
+              }
+            ]
+          }
+        },
+        {
+          "path": "structure/templates/guide.json"
+        }
+      ]
+    }
+  }
+}

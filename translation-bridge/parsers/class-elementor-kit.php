@@ -10,6 +10,7 @@ namespace DEVTB\TranslationBridge\Parsers;
 use DEVTB\TranslationBridge\Core\DEVTB_Site_Migration as Site;
 use DEVTB\TranslationBridge\Utils\DEVTB_Portable_Markup;
 use DEVTB\TranslationBridge\Utils\DEVTB_Site_Media;
+use DEVTB\TranslationBridge\Utils\DEVTB_Site_Archive;
 
 final class DEVTB_Elementor_Kit {
 	private const REBUILD = [
@@ -22,90 +23,17 @@ final class DEVTB_Elementor_Kit {
 	];
 
 	public function read( string $content ): array {
-		if ( ! class_exists( '\ZipArchive' ) ) {
-			throw new \InvalidArgumentException( 'Elementor ZIP conversion requires the PHP ZIP extension.' );
-		}
-		if ( str_starts_with( $content, Site::ZIP_PREFIX ) ) {
-			$encoded = substr( $content, strlen( Site::ZIP_PREFIX ) );
-			if ( strlen( $encoded ) > (int) ceil( Site::MAX_INPUT / 3 ) * 4 ) {
-				throw new \InvalidArgumentException( 'The Elementor ZIP exceeds 10 MB.' );
-			}
-			$content = base64_decode( $encoded, true );
-		}
-		if ( ! is_string( $content ) || ! str_starts_with( $content, "PK\x03\x04" ) || strlen( $content ) > Site::MAX_INPUT ) {
-			throw new \InvalidArgumentException( 'Expected an Elementor Website Template ZIP of up to 10 MB.' );
-		}
-		$path = tempnam( sys_get_temp_dir(), 'devtb-kit-' );
-		if ( $path === false ) {
-			throw new \RuntimeException( 'Could not stage the Elementor archive.' );
-		}
-		$archive = new \ZipArchive();
-		try {
-			if ( file_put_contents( $path, $content ) !== strlen( $content ) ||
-				$archive->open( $path, \ZipArchive::RDONLY | \ZipArchive::CHECKCONS ) !== true ) {
-				throw new \InvalidArgumentException( 'The Elementor export is not a valid ZIP.' );
-			}
-			try {
-				return $this->parse( $archive, $this->members( $archive ) );
-			} finally {
-				$archive->close();
-			}
-		} finally {
-			unlink( $path );
-		}
+		return DEVTB_Site_Archive::read( $content, 'Elementor', $this->parse(...) );
 	}
 
-	/** Validate the directory and resource budget before reading any member. */
-	private function members( \ZipArchive $archive ): array {
-		if ( $archive->numFiles > 2048 ) {
-			throw new \InvalidArgumentException( 'The Elementor ZIP has too many entries.' );
-		}
-		$members = [];
-		$total = 0;
-		for ( $index = 0; $index < $archive->numFiles; $index++ ) {
-			$entry = $archive->statIndex( $index );
-			$name = $entry['name'] ?? '';
-			$relative = rtrim( $name, '/' );
-			$flags = 0;
-			$os = 0;
-			$archive->getExternalAttributesIndex( $index, $os, $flags );
-			if ( $relative === '' || preg_match( '~[\\\\:\\x00-\\x1f]|(?:^|/)(?:\\.{1,2})(?:/|$)~', $relative ) ||
-				str_starts_with( $relative, '/' ) || str_contains( $relative, '//' ) ||
-				( ( $flags >> 16 ) & 0170000 ) === 0120000 || array_key_exists( $relative, $members ) || ! empty( $entry['encryption_method'] ) ) {
-				throw new \InvalidArgumentException( 'The Elementor ZIP contains an unsupported entry.' );
-			}
-			$total += (int) ( $entry['size'] ?? 0 );
-			if ( $total > 32 * 1024 * 1024 ) {
-				throw new \InvalidArgumentException( 'The Elementor ZIP expands beyond 32 MB.' );
-			}
-			$members[$relative] = str_ends_with( $name, '/' ) ? null : $index;
-		}
-		return array_filter( $members, static fn( $value ) => $value !== null );
-	}
-
-	private function json( \ZipArchive $archive, array $members, string $name ): array {
-		if ( ! isset( $members[$name] ) ) {
-			return [];
-		}
-		$raw = $archive->getFromIndex( $members[$name], 4 * 1024 * 1024 + 1 );
-		if ( ! is_string( $raw ) || strlen( $raw ) > 4 * 1024 * 1024 ) {
-			throw new \InvalidArgumentException( 'An Elementor JSON document exceeds 4 MB.' );
-		}
-		$record = json_decode( Site::without_bom( $raw ), true, 128, JSON_THROW_ON_ERROR );
-		if ( ! is_array( $record ) ) {
-			throw new \InvalidArgumentException( 'An Elementor kit member does not contain JSON records.' );
-		}
-		return $record;
-	}
-
-	private function parse( \ZipArchive $archive, array $members ): array {
-		$manifest = $this->json( $archive, $members, 'manifest.json' );
+	private function parse( DEVTB_Site_Archive $archive ): array {
+		$manifest = $archive->json( 'manifest.json' );
 		$version = Site::text( $manifest['elementor_version'] ?? '' );
 		if ( $version === '' ) {
 			throw new \InvalidArgumentException( 'Expected an Elementor Website Template manifest.' );
 		}
-		$classes = $this->definitions( $archive, $members, 'global-classes' );
-		$legacy = $this->json( $archive, $members, 'global-classes.json' );
+		$classes = $this->definitions( $archive, 'global-classes' );
+		$legacy = $archive->json( 'global-classes.json' );
 		if ( ! $classes && $legacy ) {
 			foreach ( Site::object( $legacy['items'] ?? null ) as $id => $entry ) {
 				if ( self::identifier( (string) $id ) && is_array( $entry ) ) {
@@ -113,7 +41,7 @@ final class DEVTB_Elementor_Kit {
 				}
 			}
 		}
-		$order = $this->json( $archive, $members, 'global-classes/order.json' ) ?: Site::object( $legacy['order'] ?? null );
+		$order = $archive->json( 'global-classes/order.json' ) ?: Site::object( $legacy['order'] ?? null );
 		$ordered = [];
 		foreach ( $order as $item ) {
 			$id = is_array( $item ) ? Site::text( $item['id'] ?? '' ) : Site::text( $item );
@@ -121,16 +49,16 @@ final class DEVTB_Elementor_Kit {
 				$ordered[$id] = $classes[$id];
 			}
 		}
-		$settings = $this->json( $archive, $members, 'site-settings.json' );
+		$settings = $archive->json( 'site-settings.json' );
 		$settings = Site::object( $settings['settings'] ?? null );
-		$variables = $this->json( $archive, $members, 'global-variables.json' );
+		$variables = $archive->json( 'global-variables.json' );
 		$styles = new DEVTB_Elementor_Kit_Styles( Site::object( $variables['data'] ?? null ), $ordered + $classes,
-			$this->definitions( $archive, $members, 'default-styles' ), $settings );
+			$this->definitions( $archive, 'default-styles' ), $settings );
 		$media = new DEVTB_Site_Media();
 		$issues = $styles->issues;
-		foreach ( $members as $name => $index ) {
+		foreach ( $archive->names() as $name ) {
 			if ( preg_match( '~^wp-content/uploads/.+\.(?:png|jpe?g|gif|webp|avif)$~iD', $name ) ) {
-				$bytes = $archive->getFromIndex( $index, 2 * 1024 * 1024 + 1 );
+				$bytes = $archive->bytes( $name, 2 * 1024 * 1024 );
 				if ( ! is_string( $bytes ) || ! $media->add( $name, $bytes ) ) {
 					$issues[] = [ 'type' => 'elementor-media', 'source' => $name, 'reason' => 'Review the unsupported or oversized bundled image.' ];
 				}
@@ -147,10 +75,10 @@ final class DEVTB_Elementor_Kit {
 			foreach ( $entries as $id => $meta ) {
 				$meta = Site::object( $meta );
 				$member = $type === 'template' ? "templates/$id.json" : "content/$type/$id.json";
-				if ( ! self::identifier( (string) $id ) || ! isset( $members[$member] ) ) {
+				if ( ! self::identifier( (string) $id ) || ! $archive->has( $member ) ) {
 					throw new \InvalidArgumentException( 'The Elementor manifest references a missing or invalid document.' );
 				}
-				$data = $this->json( $archive, $members, $member );
+				$data = $archive->json( $member );
 				if ( ! is_array( $data['content'] ?? null ) || ! array_is_list( $data['content'] ) ) {
 					throw new \InvalidArgumentException( 'Expected an Elementor content list in a kit document.' );
 				}
@@ -177,14 +105,15 @@ final class DEVTB_Elementor_Kit {
 			'pages' => $pages, 'dependencies' => $styles->dependencies, 'issues' => $issues, 'assets' => $media->assets() ];
 	}
 
-	private function definitions( \ZipArchive $archive, array $members, string $directory ): array {
+	private function definitions( DEVTB_Site_Archive $archive, string $directory ): array {
 		$records = [];
-		ksort( $members );
-		foreach ( $members as $name => $index ) {
+		$names = $archive->names();
+		sort( $names, SORT_STRING );
+		foreach ( $names as $name ) {
 			if ( ! preg_match( '~^' . $directory . '/([a-zA-Z0-9_-]+)\.json$~D', $name, $match ) || $match[1] === 'order' ) {
 				continue;
 			}
-			$definition = $this->json( $archive, $members, $name );
+			$definition = $archive->json( $name );
 			if ( ( $definition['id'] ?? null ) !== $match[1] ) {
 				throw new \InvalidArgumentException( 'Invalid Elementor style identifier.' );
 			}

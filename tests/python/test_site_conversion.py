@@ -1516,37 +1516,17 @@ def run_site(source, target, path, output, *flags):
 
 @pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
 def test_native_bricks_template_and_global_site_archive(tmp_path, target):
-    home = {
-        "id": 1, "name": "trial-home", "title": "Home", "type": "content",
-        "content": [
-            {"id": "hero", "name": "heading", "settings": {"text": "Bricks native heading"}},
-            {"id": "guide", "name": "text-link",
-             "settings": {"text": "Read the field guide", "link": {"url": "/guide/"}}},
-            {"id": "form", "name": "form", "settings": {
-                "fields": [{"label": "Your phone"}], "submitButtonText": "Send request",
-            }},
-        ],
-    }
-    guide = {"id": 2, "name": "trial-guide", "title": "Guide", "type": "content",
-             "content": [{"id": "text", "name": "text", "settings": {"text": "Field guide"}}]}
-    template = tmp_path / "home.json"
-    template.write_text(json.dumps(home))
+    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "bricks" / "site"
+    template = fixture / "home.json"
     standalone = tmp_path / "standalone"
     assert run_site("bricks", target, template, standalone).returncode == 0
     assert (standalone / "trial-home.html").is_file()
 
     archive = tmp_path / "global.zip"
     with zipfile.ZipFile(archive, "w") as bundle:
-        bundle.writestr("manifest.json", json.dumps({
-            "schema": "bricks/unified-global-transfer", "version": 1,
-            "site": {"bricksVersion": "2.4.6"},
-            "types": {"templates": {"items": [
-                {"path": "structure/templates/home.json", "requires": {"classes": [{"id": "missing"}]}},
-                {"path": "structure/templates/guide.json"},
-            ]}},
-        }))
-        for page, name in ((home, "home"), (guide, "guide")):
-            bundle.writestr(f"structure/templates/{name}.json", json.dumps(page))
+        bundle.write(fixture / "manifest.json", "manifest.json")
+        for name in ("home", "guide"):
+            bundle.write(fixture / f"{name}.json", f"structure/templates/{name}.json")
     destination = tmp_path / "output"
     preview = run_site("bricks", target, archive, destination, "--dry-run")
     assert preview.returncode == 0 and "unresolved_links" in preview.stdout
