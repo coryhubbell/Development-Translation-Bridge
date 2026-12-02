@@ -20,6 +20,7 @@ namespace DEVTB\TranslationBridge\Converters;
 use DEVTB\TranslationBridge\Core\DEVTB_Converter_Interface;
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
 use DEVTB\TranslationBridge\Utils\DEVTB_HTML_Helper;
+use DEVTB\TranslationBridge\Utils\DEVTB_Portable_Markup;
 use DEVTB\TranslationBridge\Utils\DEVTB_CSS_Helper;
 
 /**
@@ -220,7 +221,7 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 		}
 
 		$attributes = [
-			'class' => implode( ' ', array_filter( $classes ) ),
+			'class' => trim( implode( ' ', array_filter( $classes ) ) . ' ' . $component->get_attribute( '_site_style_class', '' ) ),
 		];
 
 		// Add inline styles
@@ -234,7 +235,11 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 			$inner_html .= $this->convert_component( $child );
 		}
 
-		return DEVTB_HTML_Helper::build_element( 'div', $attributes, $inner_html );
+		if ( isset( $component->attributes['_element_id'] ) ) {
+			$attributes['id'] = $component->attributes['_element_id'];
+		}
+		$tag = DEVTB_Portable_Markup::group_tag( $component->get_attribute( '_semantic_tag', '' ) );
+		return DEVTB_HTML_Helper::build_element( $tag, $attributes, $inner_html );
 	}
 
 	/**
@@ -257,7 +262,7 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 		}
 
 		$attributes = [
-			'class' => implode( ' ', $classes ),
+			'class' => trim( implode( ' ', $classes ) . ' ' . $component->get_attribute( '_site_style_class', '' ) ),
 		];
 
 		// Convert children (columns)
@@ -289,6 +294,8 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 					$classes[] = 'col-' . $breakpoint . '-' . $size;
 				}
 			}
+		} elseif ( isset( $component->attributes['column_width'] ) ) {
+			$classes[] = 'col-12 col-lg-' . max( 1, (int) round( $component->attributes['column_width'] * 12 / 100 ) );
 		} else {
 			// Default column
 			$classes[] = 'col';
@@ -309,7 +316,7 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 		}
 
 		$attributes = [
-			'class' => implode( ' ', $classes ),
+			'class' => trim( implode( ' ', $classes ) . ' ' . $component->get_attribute( '_site_style_class', '' ) ),
 		];
 
 		// Convert children
@@ -346,6 +353,9 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 		}
 
 		$attributes = [];
+		if ( isset( $component->attributes['_element_id'] ) ) {
+			$attributes['id'] = $component->attributes['_element_id'];
+		}
 		if ( ! empty( $classes ) ) {
 			$attributes['class'] = implode( ' ', $classes );
 		}

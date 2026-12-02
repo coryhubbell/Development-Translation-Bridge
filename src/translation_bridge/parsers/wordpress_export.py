@@ -12,7 +12,10 @@ def read_wxr(path, member):
 
 
 def read_wxr_channel(path, member):
-    xml = path.read_bytes()
+    return parse_wxr_channel(path.read_bytes(), member)
+
+
+def parse_wxr_channel(xml: bytes, member):
     if re.search(rb"<!\s*(?:DOCTYPE|ENTITY)\b", xml.replace(b"\0", b""), flags=re.I):
         raise ValueError("WordPress exports must not contain XML entity declarations")
     root = ElementTree.fromstring(xml)

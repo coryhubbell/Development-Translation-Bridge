@@ -2,25 +2,8 @@
 /**
  * Oxygen 6 Parser (Breakdance-based schema).
  *
- * Oxygen 6 is a ground-up rewrite built on the Breakdance codebase (~80% shared).
- * Classic Oxygen (ct_* shortcode vocabulary, ct_parent linkage) is incompatible
- * with Oxygen 6 per Oxygen's own migration docs. The node shape accepted here
- * is VERIFIED against a real Breakdance element export
- * (tests/fixtures/oxygen6/breakdance-element-export.json):
- *
- * - Data lives in `_breakdance_data` post meta (or an equivalent Oxygen 6 alias),
- *   with a `tree` object wrapping a `root` node.
- * - Node ids are integers; children carry a `_parentId` back-reference.
- * - Each node nests `type` + `properties` under a `data` key, e.g.
- *   `{"id": 102, "data": {"type": "EssentialElements\Heading", "properties":
- *   {...}}, "children": [...], "_parentId": 101}`.
- * - Content fields nest under `properties.content.content` (heading tag key is
- *   the plural `tags`); design/meta/settings are sibling sections.
- * - A `_nextNodeId` counter avoids collisions when injecting elements.
- *
- * The legacy proxy shape (flat `type`/`properties` at the node top level) is
- * still accepted for back-compat. An Oxygen 6-specific namespace variant, if
- * one emerges, is handled by namespace-agnostic local-name lookup below.
+ * Accepts native Oxygen 6 page metadata with a serialized tree and the older
+ * Breakdance and flat compatibility shapes.
  *
  * @package DevelopmentTranslation_Bridge
  * @subpackage Translation_Bridge
@@ -40,12 +23,12 @@ use DEVTB\TranslationBridge\Utils\DEVTB_Responsive_Helper;
  */
 class DEVTB_Oxygen6_Parser implements DEVTB_Parser_Interface {
 
+	private const NATIVE_NAMESPACE = 'OxygenElements\\';
+
 	/**
 	 * Namespaced Oxygen 6 / Breakdance element prefix used by the proxy schema.
 	 *
-	 * Real Oxygen 6 exports may use `OxygenElements\\` or another namespace; the
-	 * parser also accepts unprefixed local names so this constant only governs
-	 * the canonical lookup table.
+	 * Retained for the Breakdance compatibility shape.
 	 */
 	public const ELEMENT_NAMESPACE = 'EssentialElements\\';
 
@@ -117,7 +100,7 @@ class DEVTB_Oxygen6_Parser implements DEVTB_Parser_Interface {
 	 */
 	public function parse( $content ): array {
 		if ( is_string( $content ) ) {
-			$decoded = json_decode( $content, true );
+			$decoded = json_decode( str_starts_with( $content, "\xEF\xBB\xBF" ) ? substr( $content, 3 ) : $content, true );
 			if ( json_last_error() !== JSON_ERROR_NONE ) {
 				return [];
 			}
@@ -147,7 +130,19 @@ class DEVTB_Oxygen6_Parser implements DEVTB_Parser_Interface {
 	 * @param array $content Decoded JSON payload.
 	 * @return array<int, array<string, mixed>>
 	 */
-	private function extract_root_nodes( array $content ): array {
+	private function extract_root_nodes( array $content, int $depth = 0 ): array {
+		foreach ( [ '_oxygen_data', 'tree_json_string' ] as $key ) {
+			if ( ! array_key_exists( $key, $content ) ) {
+				continue;
+			}
+			$wrapped = $content[ $key ];
+			$wrapped = is_string( $wrapped ) ? json_decode( $wrapped, true ) : $wrapped;
+			return $depth < 8 && is_array( $wrapped ) ? $this->extract_root_nodes( $wrapped, $depth + 1 ) : [];
+		}
+		if ( is_array( $content['root'] ?? null ) ) {
+			$content = [ 'tree' => $content ];
+		}
+
 		if ( isset( $content['tree'] ) && is_array( $content['tree'] ) ) {
 			$tree = $content['tree'];
 
@@ -162,7 +157,7 @@ class DEVTB_Oxygen6_Parser implements DEVTB_Parser_Interface {
 				return $this->looks_like_node( $root ) ? [ $root ] : [];
 			}
 
-			return $this->looks_like_node( $tree ) ? [ $tree ] : array_values( array_filter( $tree, 'is_array' ) );
+			return $this->extract_root_nodes( $tree, $depth + 1 );
 		}
 
 		if ( $this->looks_like_node( $content ) ) {
@@ -205,7 +200,7 @@ class DEVTB_Oxygen6_Parser implements DEVTB_Parser_Interface {
 		// Real Breakdance/Oxygen 6 nodes nest type + properties under `data`;
 		// the legacy proxy shape carried them at the node top level.
 		$data      = isset( $element['data'] ) && is_array( $element['data'] ) ? $element['data'] : $element;
-		$type_full = isset( $data['type'] ) ? (string) $data['type'] : '';
+		$type_full = is_string( $data['type'] ?? null ) ? $data['type'] : '';
 		if ( $type_full === '' ) {
 			return null;
 		}
@@ -216,8 +211,9 @@ class DEVTB_Oxygen6_Parser implements DEVTB_Parser_Interface {
 		$properties = isset( $data['properties'] ) && is_array( $data['properties'] ) ? $data['properties'] : [];
 		$flat       = $this->flatten_properties( $properties );
 
-		$attributes = $this->normalize_properties( $flat );
-		$content    = $this->extract_content( $local_type, $flat );
+		$native     = str_starts_with( $type_full, self::NATIVE_NAMESPACE );
+		$attributes = $native ? [] : $this->normalize_properties( $flat );
+		$content    = $native ? '' : $this->extract_content( $local_type, $flat );
 		$category   = $this->get_category( $universal_type );
 
 		$metadata = [
@@ -256,7 +252,7 @@ class DEVTB_Oxygen6_Parser implements DEVTB_Parser_Interface {
 			}
 		}
 
-		return $component;
+		return $native ? DEVTB_Oxygen6_Native::normalize( $component, $local_type, $properties, $flat ) : $component;
 	}
 
 	/**
@@ -423,7 +419,7 @@ class DEVTB_Oxygen6_Parser implements DEVTB_Parser_Interface {
 	 */
 	public function is_valid_content( $content ): bool {
 		if ( is_string( $content ) ) {
-			$decoded = json_decode( $content, true );
+			$decoded = json_decode( str_starts_with( $content, "\xEF\xBB\xBF" ) ? substr( $content, 3 ) : $content, true );
 			if ( json_last_error() !== JSON_ERROR_NONE ) {
 				return false;
 			}

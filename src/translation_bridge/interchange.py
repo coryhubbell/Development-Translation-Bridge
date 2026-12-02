@@ -94,6 +94,8 @@ def component_to_element(component: Dict[str, Any], is_inner: bool = False) -> D
     Mirror of DEVTB_Component::to_universal().
     """
     comp_type = _to_str(component.get("type"))
+    attrs = component.get("attributes")
+    attributes = attrs if isinstance(attrs, dict) else {}
 
     if comp_type in _STRUCTURAL_EL_TYPES:
         el_type = _STRUCTURAL_EL_TYPES[comp_type]
@@ -107,18 +109,23 @@ def component_to_element(component: Dict[str, Any], is_inner: bool = False) -> D
         }
     else:
         widget_type = UNIVERSAL_WIDGET_TYPES.get(comp_type, "html")
-        attributes = component.get("attributes")
         element = {
             "id": _to_str(component.get("id")),
             "elType": "widget",
             "widgetType": widget_type,
             "settings": _universal_settings(
                 widget_type,
-                attributes if isinstance(attributes, dict) else {},
+                attributes,
                 _to_str(component.get("content")).strip(),
             ),
             "elements": [],
         }
+
+    for key in ("_semantic_tag", "_element_id", "_site_style_class"):
+        if key in attributes:
+            element["settings"].setdefault(key, attributes[key])
+    if attributes.get("column_width") is not None:
+        element["settings"].setdefault("_column_size", attributes["column_width"])
 
     if is_inner:
         element["isInner"] = True

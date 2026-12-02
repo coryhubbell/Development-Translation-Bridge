@@ -7,9 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 [GitHub Releases](https://github.com/coryhubbell/Development-Translation-Bridge/releases).
 
-## [Unreleased]
+## [5.4.0]
 
-Nothing yet.
+### Added
+
+- Convert WPBakery WXR in the WordPress theme with scoped responsive CSS and a page manifest and preflight report.
+- Package Gutenberg site migrations as a WordPress WXR and installable block theme. Pair a native WordPress content export with its separate Site Editor theme ZIP.
+- Package Bootstrap site migrations with a local runtime, icon fonts, referenced media, and redirect mapping. Check links and anchors and list media that could not be bundled.
+
+### Fixed
+
+- Convert native Oxygen 6 page JSON in the WordPress theme, preserving semantic headings, links, images, captions, and lists.
 
 ## [5.3.0]
 

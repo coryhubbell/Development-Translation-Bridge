@@ -18,6 +18,8 @@
 namespace DEVTB\TranslationBridge\Core;
 
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
+use DEVTB\TranslationBridge\Parsers\DEVTB_WPBakery_Parser;
+use DEVTB\TranslationBridge\Parsers\DEVTB_WPBakery_WXR_Parser;
 
 /**
  * Class DEVTB_Translator
@@ -97,6 +99,7 @@ class DEVTB_Translator {
 	 * @return array|false Universal document, or false when nothing parses.
 	 */
 	public function parse_to_universal( $content, string $source_framework ) {
+		$this->reset_stats();
 		$components = $this->parse_content( $content, $source_framework );
 		if ( empty( $components ) ) {
 			return false;
@@ -160,7 +163,8 @@ class DEVTB_Translator {
 				$cached = $this->get_from_cache( $content, $source_framework, $target_framework );
 				if ( $cached !== null ) {
 					$this->log_stats( 'Cache hit', [ 'time' => microtime( true ) - $start_time ] );
-					return $cached;
+					$this->stats = $cached['stats'];
+					return $cached['result'];
 				}
 			}
 
@@ -202,11 +206,6 @@ class DEVTB_Translator {
 				$output = $annotator->annotate( $output );
 			}
 
-			// Cache result
-			if ( $this->enable_cache && $output ) {
-				$this->cache_result( $content, $source_framework, $target_framework, $output );
-			}
-
 			// Record statistics
 			$this->stats['processing_time'] = microtime( true ) - $start_time;
 			$this->stats['successful']      = count( $validated_components );
@@ -215,6 +214,11 @@ class DEVTB_Translator {
 
 			// Quality assurance check
 			$this->perform_qa_check( $components, $validated_components, $source_framework, $target_framework );
+
+			// Cache result
+			if ( $this->enable_cache && $output ) {
+				$this->cache_result( $content, $source_framework, $target_framework, $output );
+			}
 
 			return $output;
 
@@ -291,12 +295,16 @@ class DEVTB_Translator {
 				throw new \Exception( sprintf( 'Parser not found for framework: %s', $framework ) );
 			}
 
-			// Validate content before parsing
-			if ( ! $parser->is_valid_content( $content ) ) {
-				throw new \Exception( 'Invalid content format for framework' );
+			if ( $parser instanceof DEVTB_WPBakery_Parser && is_string( $content ) && DEVTB_WPBakery_WXR_Parser::matches( $content ) ) {
+				$export     = ( new DEVTB_WPBakery_WXR_Parser() )->parse( $content );
+				$components = $export['components'];
+				$this->stats['site'] = $export['report'];
+			} else {
+				if ( ! $parser->is_valid_content( $content ) ) {
+					throw new \InvalidArgumentException( 'Invalid content format for framework' );
+				}
+				$components = $parser->parse( $content );
 			}
-
-			$components = $parser->parse( $content );
 
 			$this->stats['total_components'] = count( $components );
 
@@ -610,9 +618,9 @@ class DEVTB_Translator {
 	 * @param mixed  $content Content.
 	 * @param string $source Source framework.
 	 * @param string $target Target framework.
-	 * @return mixed|null Cached result or null.
+	 * @return array|null Cached result with its statistics.
 	 */
-	private function get_from_cache( $content, string $source, string $target ): ?string {
+	private function get_from_cache( $content, string $source, string $target ): ?array {
 		$cache_key = $this->generate_cache_key( $content, $source, $target );
 		return $this->cache[ $cache_key ] ?? null;
 	}
@@ -628,7 +636,7 @@ class DEVTB_Translator {
 	 */
 	private function cache_result( $content, string $source, string $target, $result ): void {
 		$cache_key = $this->generate_cache_key( $content, $source, $target );
-		$this->cache[ $cache_key ] = $result;
+		$this->cache[ $cache_key ] = [ 'result' => $result, 'stats' => $this->stats ];
 
 		// Limit cache size (keep last 100 items)
 		if ( count( $this->cache ) > 100 ) {

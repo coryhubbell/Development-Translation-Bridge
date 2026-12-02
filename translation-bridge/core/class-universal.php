@@ -122,6 +122,19 @@ class DEVTB_Universal {
 			return null;
 		}
 
+		foreach ( [ '_semantic_tag', '_element_id', '_site_style_class' ] as $key ) {
+			if ( is_string( $settings[ $key ] ?? null ) && $settings[ $key ] !== '' ) {
+				$attributes[ $key ] = $settings[ $key ];
+			}
+		}
+		if ( $type === 'row' && isset( $attributes['_semantic_tag'] ) ) {
+			$type = 'container';
+		}
+		$width = $settings['_column_size'] ?? null;
+		if ( $type === 'column' && is_numeric( $width ) && $width > 0 && $width <= 100 ) {
+			$attributes['column_width'] = (float) $width;
+		}
+
 		$metadata = [ 'source_framework' => 'universal', 'original_type' => $element['widgetType'] ?? $el_type ];
 		if ( is_array( $element['responsive'] ?? null ) ) {
 			$metadata['responsive'] = $element['responsive'];
