@@ -288,17 +288,9 @@ class DEVTB_JSON_Helper {
 	 * @return bool True if valid Elementor structure.
 	 */
 	public static function is_valid_elementor( array $data ): bool {
-		// Must be an array of elements
-		if ( ! is_array( $data ) ) {
-			return false;
-		}
-
-		// Check if it's a single element or array of elements
-		$elements = isset( $data['elType'] ) ? [ $data ] : $data;
-
-		foreach ( $elements as $element ) {
+		foreach ( self::elementor_root_elements( $data ) as $element ) {
 			// Must have elType
-			if ( ! isset( $element['elType'] ) ) {
+			if ( ! is_array( $element ) || ! isset( $element['elType'] ) ) {
 				return false;
 			}
 
@@ -314,6 +306,26 @@ class DEVTB_JSON_Helper {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Read root nodes from a single element, a template envelope or a node list.
+	 *
+	 * @param array $data Decoded Elementor content.
+	 * @return array
+	 */
+	public static function elementor_root_elements( array $data ): array {
+		if ( isset( $data['elType'] ) ) {
+			return [ $data ];
+		}
+
+		foreach ( [ 'content', 'elements' ] as $key ) {
+			if ( isset( $data[ $key ] ) && is_array( $data[ $key ] ) ) {
+				return $data[ $key ];
+			}
+		}
+
+		return $data;
 	}
 
 	/**

@@ -31,7 +31,7 @@ class UniversalElement:
 
     id: str
     el_type: str = "widget"
-    widget_type: str = ""
+    widget_type: Optional[str] = ""
     settings: Dict[str, Any] = field(default_factory=dict)
     elements: List["UniversalElement"] = field(default_factory=list)
     is_inner: bool = False

@@ -8,6 +8,8 @@ This directory contains representative test fixtures for the supported page buil
 |-----------|------|--------|-------------|
 | Bootstrap | `bootstrap/simple-page.html` | HTML | Clean Bootstrap 5.3 HTML |
 | Elementor | `elementor/simple-page.json` | JSON | Elementor widget JSON structure |
+| Elementor mixed legacy and Atomic | `elementor/mixed-legacy-atomic.json` | JSON | Synthetic regression fixture for direct `e-*` element types |
+| Elementor 4.4.2 | `elementor/mixed-elementor-4.4.2-export.json` | JSON | Template exported by Elementor 4.4.2 using synthetic content on WordPress 7.1.5 |
 | DIVI | `divi/simple-page.txt` | Shortcodes | DIVI Builder shortcodes |
 | Gutenberg | `gutenberg/simple-page.html` | Block HTML | WordPress block editor markup |
 | WPBakery | `wpbakery/simple-page.txt` | Shortcodes | WPBakery/Visual Composer shortcodes |

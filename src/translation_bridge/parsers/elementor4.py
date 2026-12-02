@@ -4,14 +4,12 @@ Translation Bridge v4 - Elementor 4 Atomic Editor JSON Source Parser.
 Parses Elementor 4 "atomic" element trees into the universal element shape
 so Atomic Editor content can ride the lossless ``transform`` path.
 
-The atomic format was verified against the open-source elementor repo
-(v4.4.0): nodes are ``{id, version, elType: "e-*", isInner, interactions,
-settings, editor_settings, styles, elements}``, and every stored setting is
-wrapped in a typed-prop envelope ``{"$$type": <key>, "value": ...}`` —
-``html-v3`` content props nest a ``string`` prop under ``content``, links
-store ``destination``/``isTargetBlank``, images nest ``src -> {id, url,
-alt}``. Style definitions carry ``variants`` with per-breakpoint/state
-props, which canonicalize into the shared responsive model.
+Atomic nodes use an ``e-*`` element type. Elementor 4.4.2 also exports
+Atomic widgets as ``elType: "widget"`` with an ``e-*`` widget type. Settings
+use typed props with ``$$type`` and ``value`` fields. Text can be an
+``escaped-html`` scalar or an ``html-v3`` prop with nested content. Links
+carry ``destination`` and ``isTargetBlank``, and images carry ``src`` data.
+Style definitions use variants for breakpoints and states.
 
 Accepted input shapes: a bare node list, a single node, or the template
 envelope ``{"content": [...], "version": "0.4", ...}``.
@@ -50,6 +48,13 @@ _WIDGET_TYPES = {
     "e-self-hosted-video": "video",
     "e-form": "form",
 }
+
+
+def atomic_element_type(node: Dict[str, Any]) -> Optional[str]:
+    """Read the Atomic type from a container or a widget in an Elementor export."""
+    el_type = node.get("elType")
+    kind = node.get("widgetType") if el_type == "widget" else el_type
+    return kind if isinstance(kind, str) and kind.startswith("e-") else None
 
 
 def _unwrap(value: Any) -> Any:
@@ -111,7 +116,7 @@ class Elementor4Parser:
         roots = [
             el
             for node in nodes
-            if isinstance(node, dict) and (el := self._parse_node(node, False))
+            if isinstance(node, dict) and (el := self.parse_element(node))
         ]
         return UniversalDocument(
             elements=roots,
@@ -124,10 +129,14 @@ class Elementor4Parser:
     # Node normalization
     # ------------------------------------------------------------------
 
-    def _parse_node(self, node: Dict[str, Any], is_inner: bool) -> Optional[UniversalElement]:
-        el_type = str(node.get("elType", ""))
+    def parse_element(self, node: Dict[str, Any], is_inner: bool = False) -> Optional[UniversalElement]:
+        el_type = atomic_element_type(node) or str(node.get("elType", ""))
         if not el_type:
             return None
+        if el_type in ("section", "column", "container", "widget"):
+            from .elementor import ElementorParser
+
+            return ElementorParser.parse_element(node, is_inner)
 
         settings = node.get("settings") if isinstance(node.get("settings"), dict) else {}
         styles = node.get("styles") if isinstance(node.get("styles"), dict) else {}
@@ -155,7 +164,7 @@ class Elementor4Parser:
 
         for child in node.get("elements") or []:
             if isinstance(child, dict):
-                child_element = self._parse_node(child, True)
+                child_element = self.parse_element(child, is_inner=True)
                 if child_element:
                     element.elements.append(child_element)
 

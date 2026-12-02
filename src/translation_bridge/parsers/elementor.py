@@ -13,6 +13,8 @@ from pathlib import Path
 from ..transforms.registry import ParserRegistry
 from ..transforms.core import TransformEngine, Zone, ZoneType
 from ..responsive import elementor_v3_settings_to_canonical
+from .elementor4 import Elementor4Parser, atomic_element_type
+from .universal import UniversalElement
 
 
 def is_atomic_v4_payload(data: Any) -> bool:
@@ -23,11 +25,11 @@ def is_atomic_v4_payload(data: Any) -> bool:
     field >= 4. 3.x uses bare elType strings (`section`, `column`, `widget`,
     `container`).
 
-    Callers should passthrough atomic v4 content untouched; native 4.x parsing
-    is planned for Translation Bridge 4.3.
+    Page-level detection is informational. Parsing dispatches per node so a
+    document can contain both legacy and Atomic elements.
     """
     if isinstance(data, dict):
-        if str(data.get("elType", "")).startswith("e-"):
+        if atomic_element_type(data):
             return True
         try:
             if int(data.get("version", 0) or 0) >= 4:
@@ -43,39 +45,18 @@ def is_atomic_v4_payload(data: Any) -> bool:
 
 
 @dataclass
-class ElementorElement:
-    """Represents a parsed Elementor element."""
+class ElementorElement(UniversalElement):
+    """A parsed legacy Elementor element with the universal serialization."""
 
-    id: str
-    el_type: str                            # section, column, widget
-    widget_type: Optional[str] = None       # heading, text-editor, image, etc.
-    settings: Dict[str, Any] = field(default_factory=dict)
-    elements: List["ElementorElement"] = field(default_factory=list)
-    is_inner: bool = False
-    responsive: Optional[Dict[str, Any]] = None  # canonical responsive data
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary format."""
-        result = {
-            "id": self.id,
-            "elType": self.el_type,
-            "settings": self.settings,
-            "elements": [el.to_dict() for el in self.elements],
-        }
-        if self.widget_type:
-            result["widgetType"] = self.widget_type
-        if self.is_inner:
-            result["isInner"] = self.is_inner
-        if self.responsive:
-            result["responsive"] = self.responsive
-        return result
+    el_type: str = field()
+    widget_type: Optional[str] = None
 
 
 @dataclass
 class ElementorDocument:
     """Represents a parsed Elementor document."""
 
-    elements: List[ElementorElement]
+    elements: List[UniversalElement]
     version: str = ""
     title: str = ""
     meta: Dict[str, Any] = field(default_factory=dict)
@@ -186,7 +167,7 @@ class ElementorParser:
         else:
             raise ValueError(f"Unexpected data type: {type(data)}")
 
-        elements = [self._parse_element(el) for el in elements_data]
+        elements = [element for node in elements_data if (element := self.parse_element(node))]
 
         return ElementorDocument(
             elements=elements,
@@ -195,8 +176,15 @@ class ElementorParser:
             meta=meta,
         )
 
-    def _parse_element(self, data: Dict[str, Any]) -> ElementorElement:
-        """Parse a single Elementor element."""
+    @classmethod
+    def parse_element(cls, data: Any, is_inner: bool = False) -> Optional[UniversalElement]:
+        """Dispatch on this node's format, even when its parent uses the other format."""
+        if not isinstance(data, dict):
+            return None
+
+        if atomic_element_type(data):
+            return Elementor4Parser().parse_element(data, is_inner)
+
         settings = data.get("settings", {}) or {}
 
         # Canonicalize _tablet/_mobile/_hover setting suffixes so responsive
@@ -217,8 +205,10 @@ class ElementorParser:
         )
 
         # Parse child elements
-        children = data.get("elements", [])
-        element.elements = [self._parse_element(child) for child in children]
+        element.elements = [
+            parsed for child in data.get("elements") or []
+            if (parsed := cls.parse_element(child, is_inner=True))
+        ]
 
         return element
 
@@ -234,7 +224,7 @@ class ElementorParser:
         """
         content_items = []
 
-        def extract_from_element(element: ElementorElement, path: str):
+        def extract_from_element(element: UniversalElement, path: str):
             widget_info = self.WIDGET_TYPES.get(element.widget_type or "", {})
             content_key = widget_info.get("content_key")
 
@@ -291,7 +281,7 @@ class ElementorParser:
             "content_items": 0,
         }
 
-        def analyze_element(element: ElementorElement):
+        def analyze_element(element: UniversalElement):
             stats["total_elements"] += 1
 
             if element.el_type == "section":
