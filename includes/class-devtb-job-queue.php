@@ -7,7 +7,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage API
- * @version    5.2.0
+ * @version    5.3.0
  */
 
 class DEVTB_Job_Queue {

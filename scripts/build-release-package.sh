@@ -22,6 +22,11 @@ cp -R admin/dist "${package_dir}/admin/dist"
 cp functions.php style.css index.php "${package_dir}/"
 cp README.md LICENSE "${package_dir}/"
 
+release_notes="RELEASE_NOTES_V${version}.md"
+if [[ -f "${release_notes}" ]]; then
+	cp "${release_notes}" "${package_dir}/"
+fi
+
 find release -name '.DS_Store' -delete
 
 ( cd release && zip -qr "../${zip_file}" "${slug}" -x '*/.DS_Store' )

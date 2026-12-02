@@ -32,7 +32,7 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 	/**
 	 * Upstream framework version this converter is calibrated against.
 	 */
-	public const TARGET_CMS_VERSION = '5.3.8';
+	public const TARGET_CMS_VERSION = '5.3.9';
 
 	/**
 	 * @inheritDoc

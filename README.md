@@ -215,6 +215,10 @@ carry over as text for rebuilding the form on the destination.
 
 ### Migrate native site exports
 
+Run these commands from the standalone Python CLI in the repository. The
+WordPress theme ZIP provides the Visual Interface and REST page translator.
+See the [v5.3.0 release notes](RELEASE_NOTES_V5.3.0.md) for source coverage.
+
 ```bash
 ./devtb transform-site bricks gutenberg export.bricks.zip -o bricks-blocks
 ./devtb transform-site bricks bootstrap template.json -o bricks-html

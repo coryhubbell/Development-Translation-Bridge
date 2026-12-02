@@ -10,7 +10,16 @@ from html import escape
 
 
 # Upstream framework version this converter is calibrated against.
-TARGET_CMS_VERSION: str = "5.3.8"
+TARGET_CMS_VERSION: str = "5.3.9"
+_BOOTSTRAP_CDN = f"https://cdn.jsdelivr.net/npm/bootstrap@{TARGET_CMS_VERSION}/dist"
+BOOTSTRAP_CSS_LINK = (
+    f'<link href="{_BOOTSTRAP_CDN}/css/bootstrap.min.css" rel="stylesheet" '
+    'integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">'
+)
+BOOTSTRAP_SCRIPT = (
+    f'<script src="{_BOOTSTRAP_CDN}/js/bootstrap.bundle.min.js" '
+    'integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous"></script>'
+)
 
 
 class BootstrapConverter:
@@ -130,7 +139,7 @@ class BootstrapConverter:
             '  <meta charset="UTF-8">',
             '  <meta name="viewport" content="width=device-width, initial-scale=1.0">',
             "  <title>Converted Page</title>",
-            '  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">',
+            f"  {BOOTSTRAP_CSS_LINK}",
             '  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">',
             "  <style>",
             "    * { box-sizing: border-box; }",
@@ -191,7 +200,7 @@ class BootstrapConverter:
             html_parts.append(self._convert_element(element))
 
         html_parts.extend([
-            '  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>',
+            f"  {BOOTSTRAP_SCRIPT}",
             "</body>",
             "</html>",
         ])

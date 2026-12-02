@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import __version__
+from .converters.bootstrap import BOOTSTRAP_CSS_LINK, BOOTSTRAP_SCRIPT
 from .transforms.core import TransformEngine, ZoneType
 from .transforms.registry import TransformRegistry, ParserRegistry
 from .parsers.elementor import ElementorParser
@@ -866,7 +867,7 @@ def _wrap_with_template(body_html: str, title: str, site: ElementorSite) -> str:
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{title} - {site.settings.site_name}</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  {BOOTSTRAP_CSS_LINK}
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
@@ -881,7 +882,7 @@ def _wrap_with_template(body_html: str, title: str, site: ElementorSite) -> str:
   <!-- Include footer -->
   <!-- #include file="_includes/footer.html" -->
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  {BOOTSTRAP_SCRIPT}
 </body>
 </html>"""
 
