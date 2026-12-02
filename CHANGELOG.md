@@ -13,6 +13,7 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 - Build Gutenberg import and offline Bootstrap packages from native Elementor website templates with mixed legacy and Atomic content. Preserve supported shared classes, variables, and defaults and report styles that need destination work.
 - Package Divi 5 Theme Builder exports for WordPress and offline Bootstrap. Preserve assignment rules and shared slots, resolve supported presets and variables, and expand available Component definitions and slot content.
+- Import bundled and mirrored images into the WordPress Media Library. Remap block navigation references and page links to their destination IDs.
 
 ## [5.4.0]
 

@@ -1,8 +1,11 @@
 """Regression coverage for the WordPress import package produced by transform-site."""
 
+import base64
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from zipfile import ZipFile
@@ -96,6 +99,61 @@ def test_wordpress_theme_validation_and_dry_run(tmp_path):
     assert rejected.returncode == 1
     assert "ZIP member" in rejected.stderr + rejected.stdout
     assert not output.exists()
+
+
+def test_wordpress_import_helper_bundles_local_images_and_scopes_navigation(tmp_path):
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9GkAAAAASUVORK5CYII="
+    )
+    source = tmp_path / "native.xml"
+    markup = (
+        '<!-- wp:image --><figure class="wp-block-image"><img src="/wp-content/uploads/hero.png" alt="Hero">'
+        '<img src="/wp-content/uploads/linked.png"><img src="/wp-content/uploads/invalid.png">'
+        '<img src="/wp-content/uploads/escape.png"></figure><!-- /wp:image -->'
+        '<!-- wp:navigation-link {"kind":"post-type","type":"page","id":31,"url":"/details/"} /-->'
+    )
+    source.write_text(re.sub(r"<content:encoded><!\[CDATA\[.*?\]\]></content:encoded>",
+                             lambda _: f"<content:encoded><![CDATA[{markup}]]></content:encoded>",
+                             WXR.read_text(), count=1, flags=re.S))
+    media = tmp_path / "mirror" / "wp-content" / "uploads"
+    media.mkdir(parents=True)
+    (media / "hero.png").write_bytes(png)
+    (media / "linked.png").write_bytes(png)
+    (media / "invalid.png").write_bytes(b"<svg></svg>")
+    outside = tmp_path / "outside.png"
+    outside.write_bytes(png)
+    (media / "escape.png").symlink_to(outside)
+    theme = tmp_path / "native-theme.zip"
+    theme_zip(theme)
+    output = tmp_path / "native"
+    result = run_site("gutenberg", "gutenberg", source, output, "--wordpress-package",
+                      "--block-theme", str(theme), "--asset-dir", str(tmp_path / "mirror"))
+    assert result.returncode == 0, result.stderr + result.stdout
+    report = json.loads((output / "preflight.json").read_text())
+    package = report["wordpress_package"]
+    assert package["localized_images"] == 1
+    assert package["navigation_remapping"] is True
+    assert (output / package["content"]).read_bytes() == source.read_bytes()
+    assert "Tools → Translation Bridge Import" in (output / package["instructions"]).read_text()
+    missing = next(issue for issue in report["issues"] if issue["type"] == "wordpress-unbundled-media")
+    assert missing["urls"] == ["/wp-content/uploads/escape.png", "/wp-content/uploads/invalid.png"]
+    key = sha256(png).hexdigest()
+    with ZipFile(output / package["import_helper"]) as archive:
+        root = "translation-bridge-package-import/"
+
+        def payload(name):
+            php = archive.read(root + name)
+            assert b"defined('ABSPATH')" in php
+            return base64.b64decode(php.split(b"return '", 1)[1].split(b"'", 1)[0])
+
+        assert payload(f"media/{key}.php") == png
+        manifest = json.loads(payload("manifest.php"))
+        assert manifest["wxr"] == sha256(source.read_bytes()).hexdigest()
+        assert manifest["theme"] == "native-theme"
+        assert list(manifest["media"]) == [key]
+        assert manifest["media"][key]["alt"] == "Hero"
+        assert manifest["posts"]["30"][sha256(b"/wp-content/uploads/hero.png").hexdigest()] == key
+        assert manifest["templates"]["parts/header.html"]["media"] == {}
 
 
 def test_migrated_header_and_footer_become_template_parts(tmp_path):

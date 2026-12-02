@@ -68,7 +68,7 @@ where = ["src"]
 "" = "src"
 
 [tool.setuptools.package-data]
-translation_bridge = ["static_vendor/*/*", "static_vendor/*/*/*"]
+translation_bridge = ["static_vendor/*/*", "static_vendor/*/*/*", "wordpress_runtime/*.php"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]

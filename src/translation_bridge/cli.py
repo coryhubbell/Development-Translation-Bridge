@@ -513,8 +513,8 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
         print_error("WordPress import packages require Gutenberg output")
         return 1
 
-    if args.asset_dir and not args.static_package:
-        print_error("--asset-dir requires --static-package")
+    if args.asset_dir and not (args.static_package or args.wordpress_package):
+        print_error("--asset-dir requires --static-package or --wordpress-package")
         return 1
     if args.static_package and target != "bootstrap":
         print_error("Static packages require Bootstrap output")

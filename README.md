@@ -239,9 +239,17 @@ original bytes. A flat Site Editor ZIP gets a theme directory while its
 files stay intact. When you omit the theme ZIP, the command
 builds a block theme with template parts, navigation, and shared styles.
 Pages converted from other builders import as drafts. Follow
-`wordpress/IMPORT.md` to activate the theme and run WordPress Importer.
-Keep Rewrite URLs enabled when importing. The report identifies assets and
-template assignments that need attention.
+`wordpress/IMPORT.md` to activate the theme and import the content.
+
+Use `--asset-dir media-mirror` to supply local PNG, JPEG, GIF, and WebP
+files. Mirror each image's URL path inside that directory. When the
+package contains local images or block navigation IDs to remap, install
+its import helper alongside WordPress Importer and upload `content.xml`
+through Tools → Translation Bridge Import. The helper creates Media
+Library attachments, updates content and theme references, and connects
+block navigation to the destination menu and page IDs. You can remove the
+helper after import. Preflight lists images that still need a separate
+transfer and template assignments that need attention.
 
 ### Build an offline Bootstrap site
 

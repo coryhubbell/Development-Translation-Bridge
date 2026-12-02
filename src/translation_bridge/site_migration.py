@@ -200,7 +200,7 @@ def convert_site(
 
         if target != "gutenberg":
             raise ValueError("WordPress import packages require Gutenberg output")
-        package_files, details, issues = build_wordpress_package(site, files, manifest["pages"], block_theme)
+        package_files, details, issues = build_wordpress_package(site, files, manifest["pages"], block_theme, asset_dir)
         manifest["wordpress_package"] = report["wordpress_package"] = details
         report["issues"].extend(issues)
     if static_package:
