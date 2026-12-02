@@ -19,6 +19,7 @@ namespace DEVTB\TranslationBridge\Converters;
 use DEVTB\TranslationBridge\Core\DEVTB_Converter_Interface;
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
 use DEVTB\TranslationBridge\Utils\DEVTB_HTML_Helper;
+use DEVTB\TranslationBridge\Utils\DEVTB_Portable_Markup;
 
 /**
  * Class DEVTB_Gutenberg_Converter
@@ -148,8 +149,9 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 	private function convert_columns( DEVTB_Component $component ): string {
 		$attributes = $this->denormalize_attributes( $component->attributes );
 
+		$this->add_migration_class( $attributes, $component );
 		$opening = $this->create_block_delimiter( 'core/columns', $attributes );
-		$content = '<div class="wp-block-columns">';
+		$content = '<div' . $this->migration_class_attr( 'wp-block-columns', $component ) . '>';
 
 		// Convert child columns
 		foreach ( $component->children as $child ) {
@@ -178,8 +180,14 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 			$attributes['width'] = floatval( $component->attributes['width'] ) . '%';
 		}
 
+		$width_style = '';
+		if ( isset( $component->attributes['column_width'] ) ) {
+			$attributes['width'] = $component->attributes['column_width'] . '%';
+			$width_style = ' style="flex-basis:' . esc_attr( $attributes['width'] ) . '"';
+		}
+		$this->add_migration_class( $attributes, $component );
 		$opening = $this->create_block_delimiter( 'core/column', $attributes );
-		$content = '<div class="wp-block-column">';
+		$content = '<div' . $this->migration_class_attr( 'wp-block-column', $component ) . $width_style . '>';
 
 		// Convert children
 		foreach ( $component->children as $child ) {
@@ -201,18 +209,44 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 	private function convert_group( DEVTB_Component $component ): string {
 		$attributes = $this->denormalize_attributes( $component->attributes );
 
+		$this->add_migration_class( $attributes, $component );
+		$tag = DEVTB_Portable_Markup::group_tag( $component->get_attribute( '_semantic_tag', '' ) );
+		if ( $tag !== 'div' ) {
+			$attributes['tagName'] = $tag;
+		}
+		if ( isset( $component->attributes['_element_id'] ) ) {
+			$attributes['anchor'] = $component->attributes['_element_id'];
+		}
 		$opening = $this->create_block_delimiter( 'core/group', $attributes );
-		$content = '<div class="wp-block-group">';
+		$content = '<' . $tag . $this->migration_anchor_attr( $component )
+			. $this->migration_class_attr( 'wp-block-group', $component ) . '>';
 
 		// Convert children
 		foreach ( $component->children as $child ) {
 			$content .= "\n" . $this->convert_component( $child );
 		}
 
-		$content .= "\n</div>";
+		$content .= "\n</" . $tag . ">";
 		$closing = $this->create_closing_delimiter( 'core/group' );
 
 		return $opening . "\n" . $content . "\n" . $closing . "\n\n";
+	}
+
+	/** Copy the scoped migration class to the block comment and its saved markup. */
+	private function add_migration_class( array &$attributes, DEVTB_Component $component ): void {
+		$class = $component->get_attribute( '_site_style_class', '' );
+		if ( $class !== '' ) {
+			$attributes['className'] = $class;
+		}
+	}
+
+	private function migration_class_attr( string $core_class, DEVTB_Component $component ): string {
+		return ' class="' . esc_attr( trim( $core_class . ' ' . $component->get_attribute( '_site_style_class', '' ) ) ) . '"';
+	}
+
+	private function migration_anchor_attr( DEVTB_Component $component ): string {
+		$anchor = $component->get_attribute( '_element_id', '' );
+		return $anchor !== '' ? ' id="' . esc_attr( $anchor ) . '"' : '';
 	}
 
 	/**
@@ -309,6 +343,9 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 		if ( $block_name === 'core/heading' ) {
 			$level = $this->parse_heading_level( $attrs['level'] ?? ( $attrs['header_size'] ?? 2 ) );
 			$attributes['level'] = $level;
+			if ( isset( $attrs['_element_id'] ) ) {
+				$attributes['anchor'] = $attrs['_element_id'];
+			}
 		}
 
 		if ( $block_name === 'core/image' ) {
@@ -433,7 +470,7 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 			case 'core/heading':
 				$level = $this->parse_heading_level( $attrs['level'] ?? ( $attrs['header_size'] ?? 2 ) );
 				// `wp-block-heading` class is canonical since WP 6.3; without it 6.7+ marks the block invalid.
-				return '<h' . $level . ' class="wp-block-heading">' . esc_html( $content ) . '</h' . $level . '>';
+				return '<h' . $level . $this->migration_anchor_attr( $component ) . ' class="wp-block-heading">' . esc_html( $content ) . '</h' . $level . '>';
 
 			case 'core/button':
 				$url    = $attrs['url'] ?? ( $attrs['href'] ?? '#' );

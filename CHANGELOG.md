@@ -9,7 +9,13 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- Convert WPBakery WXR in the WordPress theme with scoped responsive CSS and a page manifest and preflight report.
+
+### Fixed
+
+- Convert native Oxygen 6 page JSON in the WordPress theme, preserving semantic headings, links, images, captions, and lists.
 
 ## [5.3.0]
 

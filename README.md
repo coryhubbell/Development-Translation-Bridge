@@ -213,6 +213,15 @@ JSON exports as well as raw builder markup. A library export becomes one output
 document with its layouts in export order. Contact form labels and submit copy
 carry over as text for rebuilding the form on the destination.
 
+### Convert native exports in WordPress
+
+In the theme's Visual Interface, choose **Oxygen 6** for native page JSON or
+**WPBakery** for a WordPress WXR export. Paste the complete export, then select
+Gutenberg or Bootstrap. WPBakery pages remain separate sections in export order
+with supported page CSS and responsive breakpoints. The authenticated REST
+response includes the page manifest and preflight report under `stats.site`.
+Use the standalone CLI to write separate destination files.
+
 ### Migrate native site exports
 
 Run these commands from the standalone Python CLI in the repository. The

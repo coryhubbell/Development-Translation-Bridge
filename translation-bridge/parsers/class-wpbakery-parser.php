@@ -145,6 +145,10 @@ class DEVTB_WPBakery_Parser implements DEVTB_Parser_Interface {
 			return [];
 		}
 
+		if ( DEVTB_WPBakery_WXR_Parser::matches( $content ) ) {
+			return ( new DEVTB_WPBakery_WXR_Parser() )->parse( $content )['components'];
+		}
+
 		$components = [];
 
 		// Parse shortcodes using regex
@@ -659,6 +663,10 @@ class DEVTB_WPBakery_Parser implements DEVTB_Parser_Interface {
 
 		if ( ! is_string( $content ) || empty( $content ) ) {
 			return false;
+		}
+
+		if ( DEVTB_WPBakery_WXR_Parser::matches( $content ) ) {
+			return true;
 		}
 
 		// Check for WPBakery/Visual Composer shortcodes

@@ -298,6 +298,16 @@ class DEVTB_Component {
 			];
 		}
 
+		$site_settings = array_intersect_key( $this->attributes, array_flip(
+			[ '_semantic_tag', '_element_id', '_site_style_class' ]
+		) );
+		if ( isset( $this->attributes['column_width'] ) ) {
+			$site_settings['_column_size'] = $this->attributes['column_width'];
+		}
+		if ( $site_settings ) {
+			$element['settings'] = (array) $element['settings'] + $site_settings;
+		}
+
 		if ( $is_inner ) {
 			$element['isInner'] = true;
 		}
