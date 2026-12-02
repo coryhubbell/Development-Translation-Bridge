@@ -24,6 +24,7 @@ def test_static_package_localizes_assets_and_tracks_link_gaps(tmp_path):
         <a href="https://other.example/guides/migrate/">External guide</a>
         <img src="/uploads/photo.png" alt="Preserved description"
              srcset="/uploads/photo.png 1x, https://legacy.example/uploads/photo-retina.png 2x">
+        <a href="/uploads/photo.png">Open image</a>
         <img src="https://other.example/remotely-hosted.png" alt="Missing offline">
         <div style="background-image:url('/uploads/photo.png')"></div>
     """)
@@ -32,7 +33,9 @@ def test_static_package_localizes_assets_and_tracks_link_gaps(tmp_path):
                  ("https://legacy.example/resources/migrate/",))
     media = tmp_path / "mirror"
     (media / "uploads").mkdir(parents=True)
-    (media / "uploads" / "photo.png").write_bytes(b"local fixture")
+    (media / "uploads" / "photo.png").write_bytes(b"fallback fixture")
+    (media / "legacy.example" / "uploads").mkdir(parents=True)
+    (media / "legacy.example" / "uploads" / "photo.png").write_bytes(b"local fixture")
     (media / "uploads" / "photo-retina.png").write_bytes(b"retina fixture")
     site = SiteExport("wpbakery", "test", [home, guide], assets={"assets/export/diagram.png": b"embedded fixture"})
     output = tmp_path / "site"
@@ -45,6 +48,7 @@ def test_static_package_localizes_assets_and_tracks_link_gaps(tmp_path):
     assert "https://other.example/remotely-hosted.png" not in index
     assert 'alt="Preserved description"' in index and 'alt="Missing offline"' in index
     assert " 1x, assets/media/" in index and " 2x" in index
+    assert 'href="assets/media/' in index and '.png">Open image</a>' in index
     assert "background-image:url(&quot;assets/media/" in index
     assert 'src="../assets/export/diagram.png"' in nested
     assert "../assets/vendor/bootstrap-5.3.9/bootstrap.bundle.min.js" in nested

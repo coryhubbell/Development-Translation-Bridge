@@ -27,7 +27,7 @@ _VENDOR_URLS = {
     "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css": f"{_ICONS}/css/all.min.css",
 }
 _MEDIA_EXTENSIONS = {
-    ".avif", ".gif", ".ico", ".jpeg", ".jpg", ".png", ".svg", ".webp",
+    ".avif", ".gif", ".ico", ".jpeg", ".jpg", ".pdf", ".png", ".svg", ".webp",
     ".mp3", ".mp4", ".m4a", ".ogg", ".ogv", ".wav", ".webm", ".vtt",
     ".otf", ".ttf", ".woff", ".woff2",
 }
@@ -183,12 +183,13 @@ class _Media:
             self.copied[key] = data
         return self.files_read[path]
 
-    def asset(self, value, page, output, checks):
+    def asset(self, value, page, output, checks, *, required=True):
         if not value or value.startswith("#") or value.lower().startswith("data:"):
             return value
         parsed = _split(value)
         if parsed is None or parsed.scheme not in {"", "http", "https"}:
-            checks["unbundled_assets"].add(value)
+            if required:
+                checks["unbundled_assets"].add(value)
             return None
         path = parsed.path.lstrip("/")
         name = _local_path(path)
@@ -199,13 +200,14 @@ class _Media:
         if embedded is None:
             source = _split(urljoin(page.source_url or page.route, value))
             contextual = _local_path(source.path.lstrip("/")) if source else None
-            host_path = _local_path(f"{parsed.hostname}/{path}") if parsed.hostname and name else None
+            host_path = _local_path(f"{source.hostname}/{contextual}") if source and source.hostname and contextual else None
             # Prefer relative-to-source media and host-specific mirrors. A plain
             # path also works for an exported upload directory from one site.
             candidates = (host_path, contextual, name, relative)
             embedded = next((key for candidate in candidates if (key := self._copy(candidate))), None)
         if embedded is None:
-            checks["unbundled_assets"].add(value)
+            if required:
+                checks["unbundled_assets"].add(value)
             return None
         checks["media"].add(embedded)
         return urlunsplit(("", "", relpath(embedded, dirname(output)), parsed.query, parsed.fragment))
@@ -265,7 +267,16 @@ class _OfflineHTML(HTMLParser):
                 if attributes.pop(attr, None):
                     self.checks["rebuild"].add(f"Embedded {tag}")
         elif tag in {"a", "area"} and attributes.get("href"):
-            attributes["href"] = self.routes.link(attributes["href"], self.page, self.output, self.checks)
+            value = attributes["href"]
+            parsed = _split(value)
+            destination = None
+            if parsed and PurePosixPath(unquote(parsed.path)).suffix.lower() in _MEDIA_EXTENSIONS:
+                destination = self.media.asset(value, self.page, self.output, self.checks, required=False)
+            if destination:
+                attributes["href"] = destination
+                self.checks["verified_links"] += 1
+            else:
+                attributes["href"] = self.routes.link(value, self.page, self.output, self.checks)
             attributes.pop("ping", None)
         elif tag in {"img", "video", "audio", "source", "track", "input", "image", "use"}:
             for attr in ("src", "poster", "href", "xlink:href"):
