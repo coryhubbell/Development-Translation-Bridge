@@ -13,7 +13,7 @@
  *
  * @package DevelopmentTranslation_Bridge
  * @subpackage Compat
- * @version 5.1.1
+ * @version 5.2.0
  */
 
 // ---------------------------------------------------------------------------
