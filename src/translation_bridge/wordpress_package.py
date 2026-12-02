@@ -20,6 +20,12 @@ from .site_migration import SiteExport, _HREF, slugify
 _ORIGIN = "https://translation-bridge.invalid"
 _THEME_SLUG = "translation-bridge-migration"
 _BUTTON_BLOCK = re.compile(r'(<!--\s+wp:button\s+)(\{[^\n]*?\})(\s+-->)')
+_TEMPLATE_DYNAMIC = {
+    "post-title": '<!-- wp:post-title {"level":1} /-->',
+    "post-content": '<!-- wp:post-content /-->',
+    "featured-image": '<!-- wp:post-featured-image /-->',
+    "menu": '<!-- wp:navigation {"overlayMenu":"never"} -->\n<!-- wp:page-list /-->\n<!-- /wp:navigation -->',
+}
 _NAMESPACES = {
     "content": "http://purl.org/rss/1.0/modules/content/",
     "dc": "http://purl.org/dc/elements/1.1/",
@@ -45,14 +51,14 @@ _POST_LIST = """<!-- wp:query {"query":{"inherit":true}} -->
 <!-- /wp:query -->"""
 
 
-def _layout(content: str) -> str:
-    return f"""{_HEADER_PART}
+def _layout(content: str, header=_HEADER_PART, footer=_FOOTER_PART) -> str:
+    return f"""{header}
 
 <!-- wp:group {{"tagName":"main","layout":{{"type":"constrained"}}}} -->
 <main class="wp-block-group">{content}</main>
 <!-- /wp:group -->
 
-{_FOOTER_PART}
+{footer}
 """
 
 
@@ -67,7 +73,7 @@ def _theme_zip(slug: str, files: dict[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
-def _generated_theme(parts: dict[str, tuple[str, str]]) -> bytes:
+def _generated_theme(parts: dict[str, tuple[str, str]], templates: dict[str, str]) -> bytes:
     settings = {
         "version": 2,
         "settings": {"layout": {"contentSize": "760px", "wideSize": "1200px"}},
@@ -86,7 +92,38 @@ def _generated_theme(parts: dict[str, tuple[str, str]]) -> bytes:
         "templates/single.html": _layout('<!-- wp:post-title {"level":1} /-->\n' + _PAGE_CONTENT),
     }
     files.update({f"parts/{name}.html": markup for name, (_, markup) in parts.items()})
+    files.update({f"templates/{name}.html": markup for name, markup in templates.items()})
     return _theme_zip(_THEME_SLUG, {name: content.encode("utf-8") for name, content in files.items()})
+
+
+def _assigned_templates(site, files, records, parts):
+    by_id = {record["id"]: record["output"] for record in records}
+
+    def markup(identifier):
+        content = files[by_id[identifier]]
+        for key, block in _TEMPLATE_DYNAMIC.items():
+            marker = f'<!-- wp:html -->\n<p data-devtb-dynamic="{key}">WordPress supplies this content.</p>\n<!-- /wp:html -->'
+            content = content.replace(marker, block)
+        return content
+
+    def part(area, identifier):
+        if not identifier:
+            return ""
+        name = f"{area}-{slugify(identifier)}"
+        parts[name] = (area, markup(identifier))
+        return f'<!-- wp:template-part {{"slug":"{name}","tagName":"{area}"}} /-->'
+
+    templates = {}
+    for name, slots in site.wordpress_templates.items():
+        body = slots.get("body")
+        fallback = {
+            "index": _POST_LIST,
+            "page": _PAGE_CONTENT,
+            "single": '<!-- wp:post-title {"level":1} /-->\n' + _PAGE_CONTENT,
+        }.get(name, _POST_LIST)
+        templates[name] = _layout(markup(body) if body else fallback,
+                                  part("header", slots.get("header")), part("footer", slots.get("footer")))
+    return templates
 
 
 def _native_theme(path: Path) -> tuple[str, bytes, list[int], bool]:
@@ -273,14 +310,15 @@ def build_wordpress_package(site: SiteExport, files: dict[str, str], records: li
             record["wordpress_path"] = page["path"]
         wxr = _generated_wxr(pages, files, links)
         content_mode = "generated"
-        for area in ("header", "footer"):
-            named = [record for record in records if record["kind"] == area]
-            for index, record in enumerate(named):
-                name = area if index == 0 else f"{area}-{slugify(record['title']) or index + 1}-{index + 1}"
-                parts[name] = (area, files[record["output"]])
-            if len(named) > 1:
-                issues.append({"type": "wordpress-template-placement", "reason": f"Review placement for the additional {area} template parts."})
-        if any(record["kind"] not in {"header", "footer", "page", "post", "content"} for record in records):
+        if not site.wordpress_templates:
+            for area in ("header", "footer"):
+                named = [record for record in records if record["kind"] == area]
+                for index, record in enumerate(named):
+                    name = area if index == 0 else f"{area}-{slugify(record['title']) or index + 1}-{index + 1}"
+                    parts[name] = (area, files[record["output"]])
+                if len(named) > 1:
+                    issues.append({"type": "wordpress-template-placement", "reason": f"Review placement for the additional {area} template parts."})
+        if not site.wordpress_templates and any(record["kind"] not in {"header", "footer", "page", "post", "content"} for record in records):
             issues.append({"type": "wordpress-template-placement", "reason": "Other converted layouts remain in the HTML output. Assign or rebuild their template conditions in WordPress."})
         if site.assets:
             issues.append({"type": "wordpress-media", "reason": "Upload the bundled media and relink it in WordPress.", "files": sorted(site.assets)})
@@ -294,7 +332,8 @@ def build_wordpress_package(site: SiteExport, files: dict[str, str], records: li
                            "reason": "Check that these navigation post IDs still resolve after import and relink menus if IDs changed."})
     else:
         theme_name = f"{_THEME_SLUG}.zip"
-        theme_zip = _generated_theme(parts)
+        templates = _assigned_templates(site, files, records, parts)
+        theme_zip = _generated_theme(parts, templates)
 
     guide = f"""# Import into WordPress
 

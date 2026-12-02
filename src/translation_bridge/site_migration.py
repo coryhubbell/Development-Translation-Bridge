@@ -43,6 +43,8 @@ class SiteExport:
     issues: list = field(default_factory=list)
     assets: dict[str, bytes] = field(default_factory=dict)
     wordpress_wxr: bytes | None = None
+    template_assignments: list[dict] = field(default_factory=list)
+    wordpress_templates: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 class ContentInventory(HTMLParser):
@@ -178,6 +180,8 @@ def _prepare_output(site: SiteExport, target: str, converter, *, static_package=
     if site.assets:
         manifest["assets"] = sorted(site.assets)
         report["assets"] = sorted(site.assets)
+    if site.template_assignments:
+        manifest["template_assignments"] = report["template_assignments"] = site.template_assignments
     return files, manifest, report
 
 

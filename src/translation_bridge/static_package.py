@@ -122,7 +122,7 @@ class _Routes:
 
     def link(self, value, page, output, checks):
         parsed = _split(value)
-        if not value or parsed is None or parsed.scheme not in {"", "http", "https"}:
+        if not value or value == "#" or parsed is None or parsed.scheme not in {"", "http", "https"}:
             return value
         if not parsed.path and not parsed.netloc and not parsed.query:
             destination = output

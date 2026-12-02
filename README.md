@@ -289,6 +289,22 @@ missing classes, and features such as dynamic widgets are recorded in preflight
 when detected. The WordPress import keeps source image URLs for review. Give
 the offline Bootstrap package a local mirror for images absent from the ZIP.
 
+For Divi 5, use the JSON from **Divi → Theme Builder → Portability**.
+Supply `--divi-components components.json` if the referenced reusable
+layouts are in a separate export.
+
+```bash
+./devtb transform-site divi-5 gutenberg theme-builder.json --wordpress-package -o divi-wordpress
+./devtb transform-site divi-5 bootstrap theme-builder.json --static-package -o divi-bootstrap
+```
+
+The manifest records enabled slots, include and exclude rules, and the
+WordPress template names that were mapped. The WordPress import adds
+editable preview drafts and a block theme. Bootstrap includes one static
+preview per assignment. Supported presets and variables are rendered in
+place. Preflight calls out conditional rules, Component overrides, dynamic
+queries, commerce, and other items that need destination work.
+
 ```bash
 ./devtb transform-site bricks gutenberg export.bricks.zip -o bricks-blocks
 ./devtb transform-site bricks bootstrap template.json -o bricks-html

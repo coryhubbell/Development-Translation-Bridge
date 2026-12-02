@@ -108,10 +108,9 @@ class Divi5Parser:
 
     def parse(self, content: Union[str, List[str]]) -> UniversalDocument:
         content, variables = read_divi_layout(content)
-        if not content.strip():
-            return UniversalDocument()
+        return self.parse_blocks(parse_block_markup(content), variables) if content.strip() else UniversalDocument()
 
-        blocks = parse_block_markup(content)
+    def parse_blocks(self, blocks: list[dict], variables: dict[str, str]) -> UniversalDocument:
         roots = [
             el
             for block in blocks
@@ -133,6 +132,9 @@ class Divi5Parser:
 
         local = name[len("divi/") :]
         attrs = block.get("attrs") if isinstance(block.get("attrs"), dict) else {}
+        portable = block.get("portable")
+        if portable and portable.get("widget_type") == "html":
+            return UniversalElement(id="", widget_type="html", settings={"html": portable["html"]})
         if variables:
             attrs = resolve_divi_variables(attrs, variables)
         if local == "contact-form":
@@ -186,6 +188,8 @@ class Divi5Parser:
             if child:
                 element.elements.append(child)
 
+        if portable:
+            element.settings.update(portable.get("settings", {}))
         return element
 
     def _canonicalize_fields(self, content_group: Dict[str, Any]) -> Optional[Dict[str, Any]]:

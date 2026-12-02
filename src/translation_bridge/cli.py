@@ -520,6 +520,22 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
         print_error("Static packages require Bootstrap output")
         return 1
 
+    divi_theme_input = source in ("divi-5", "divi5") and input_path.is_file() and input_path.suffix.lower() == ".json"
+    if args.divi_components and not divi_theme_input:
+        print_error("--divi-components requires a Divi 5 Theme Builder JSON input")
+        return 1
+    if divi_theme_input:
+        from .parsers.divi_theme_builder import load_divi_theme_builder
+
+        component_path = Path(args.divi_components) if args.divi_components else None
+        result = _transform_native_site(lambda path: load_divi_theme_builder(path, target, component_path),
+                                        input_path, output_dir, args)
+        if result is not None:
+            return result
+        if component_path:
+            print_error("--divi-components requires a Divi 5 Theme Builder export")
+            return 1
+
     if source in ("wordpress", "gutenberg") and input_path.is_file():
         if input_path.suffix.lower() != ".xml" or target != "gutenberg":
             print_error("WordPress site imports use a content WXR input and Gutenberg output. "
@@ -1219,6 +1235,7 @@ For more information, visit: https://github.com/coryhubbell/development-translat
     site_parser.add_argument("--static-package", action="store_true",
                              help="Bundle Bootstrap runtime files, media and redirect mapping")
     site_parser.add_argument("--asset-dir", help="Read referenced media from this local directory")
+    site_parser.add_argument("--divi-components", help="Read a companion Divi 5 Component Manager export")
 
     site_parser.add_argument(
         "-n", "--dry-run", action="store_true", help="Preview without writing"

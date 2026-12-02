@@ -381,12 +381,16 @@ class GutenbergConverter:
             button_attrs["linkTarget"] = target
         if rel:
             button_attrs["rel"] = rel
+        site_class = settings.get("_site_style_class")
+        if site_class:
+            button_attrs["className"] = site_class
+        classes = f"wp-block-button {escape(site_class)}" if site_class else "wp-block-button"
 
         target_attr = f' target="{escape(target)}"' if target else ""
         rel_attr = f' rel="{escape(rel)}"' if rel else ""
         # `wp-element-button` is required by theme.json element-styling pipeline since WP 6.1.
         btn_inner = (
-            f'<div class="wp-block-button">'
+            f'<div class="{classes}">'
             f'<a class="wp-block-button__link wp-element-button" href="{escape(str(url))}"'
             f"{target_attr}{rel_attr}>{escape(str(text))}</a></div>"
         )
