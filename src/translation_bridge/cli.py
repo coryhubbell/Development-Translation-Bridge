@@ -591,7 +591,7 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
     )
 
 
-def _transform_native_site(loader, input_path: Path, output_dir: Path, args: argparse.Namespace) -> int | None:
+def _transform_native_site(loader, input_path: Path, output_dir: Path, args: argparse.Namespace) -> Optional[int]:
     from .site_migration import convert_site
 
     target = args.target.lower()

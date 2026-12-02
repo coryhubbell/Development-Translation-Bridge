@@ -1,5 +1,7 @@
 """Prepare native WordPress imports from the site migration output."""
 
+from __future__ import annotations
+
 from html import escape, unescape
 from io import BytesIO
 import json
