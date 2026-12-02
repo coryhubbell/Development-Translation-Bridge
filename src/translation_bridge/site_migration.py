@@ -40,6 +40,7 @@ class SiteExport:
     version: str = ""
     dependencies: list = field(default_factory=list)
     issues: list = field(default_factory=list)
+    assets: dict[str, bytes] = field(default_factory=dict)
 
 
 class ContentInventory(HTMLParser):
@@ -167,6 +168,9 @@ def _prepare_output(site: SiteExport, target: str, converter) -> tuple[dict, dic
         "schema_version": 1, "source": source, "target": target, "pages": preflight,
         "issues": site.issues, "dependencies": site.dependencies,
     }
+    if site.assets:
+        manifest["assets"] = sorted(site.assets)
+        report["assets"] = sorted(site.assets)
     return files, manifest, report
 
 
@@ -178,11 +182,15 @@ def convert_site(site: SiteExport, target: str, converter, output: Path, dry_run
 
     files["site-manifest.json"] = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
     files["preflight.json"] = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+    bundle = {name: content.encode("utf-8") for name, content in files.items()}
+    if bundle.keys() & site.assets.keys():
+        raise ValueError("Bundled media conflicts with a site output")
+    bundle.update(site.assets)
     if output.exists():
         try:
             identical = output.is_dir() and all(
-                (output / name).read_text(encoding="utf-8") == content
-                for name, content in files.items()
+                (output / name).read_bytes() == content
+                for name, content in bundle.items()
             )
         except OSError:
             identical = False
@@ -194,9 +202,9 @@ def convert_site(site: SiteExport, target: str, converter, output: Path, dry_run
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".devtb-site-", dir=output.parent) as temporary:
         staged = Path(temporary) / "bundle"
-        for name, content in files.items():
+        for name, content in bundle.items():
             file = staged / name
             file.parent.mkdir(exist_ok=True, parents=True)
-            file.write_text(content, encoding="utf-8")
+            file.write_bytes(content)
         staged.replace(output)
     return report

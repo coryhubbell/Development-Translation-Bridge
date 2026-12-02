@@ -5,17 +5,16 @@ from __future__ import annotations
 import csv
 from io import BytesIO
 import json
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 from .bricks import BricksParser
+from .export_archive import checked_members
 from ..site_migration import ContentInventory, SiteExport, SitePage, slugify
 
 
 GLOBAL_SCHEMA = "bricks/unified-global-transfer"
-MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
-MAX_MEMBERS = 4000
 _REBUILD = {
     "form": "Rebuild submission, delivery, and form actions",
     "nav-menu": "Reconnect the WordPress menu",
@@ -27,20 +26,6 @@ _REBUILD = {
     "code": "Review and rebuild custom code",
     "shortcode": "Reconnect the plugin shortcode",
 }
-
-
-def _members(archive: ZipFile) -> set[str]:
-    entries = archive.infolist()
-    if len(entries) > MAX_MEMBERS or sum(entry.file_size for entry in entries) > MAX_UNCOMPRESSED_BYTES:
-        raise ValueError("Bricks ZIP exceeds the supported size")
-    names = set()
-    for entry in entries:
-        name = entry.filename
-        path = PurePosixPath(name)
-        if path.is_absolute() or ".." in path.parts or "\\" in name or name in names:
-            raise ValueError(f"Invalid or duplicate Bricks ZIP member: {name}")
-        names.add(name)
-    return names
 
 
 def _json(archive: ZipFile, name: str) -> dict:
@@ -127,7 +112,7 @@ def _page(data: dict | list, member: str, routes: dict[str, str], item=None) -> 
 
 
 def _read_archive(archive: ZipFile, routes: dict[str, str] | None = None) -> SiteExport:
-    names = _members(archive)
+    names = checked_members(archive, "Bricks")
     if "manifest.json" not in names:
         nested = sorted(name for name in names if name.endswith(".bricks.zip"))
         if len(nested) == 1 and routes is None:

@@ -98,7 +98,7 @@ flowchart TD
 | `gutenberg` | WordPress 6.9.0 | Block markup | Canonical core blocks |
 | `bricks` | Bricks 2.3.5 | JSON | Flat element registry with `parent` ids |
 | `kadence` | Kadence Blocks 3.7.2 | Block markup | `kadence/*` blocks + `core/*` fallthrough |
-| `thrive` | Thrive Architect 10.8.10 | TCB HTML | `data-css` tokens + `tve_custom_style` |
+| `thrive` | Thrive Architect | TCB HTML, ZIP, WXR | Landing-page and content exports |
 | `wpbakery` | WPBakery 8.7.3 | Shortcodes | `[vc_*]` |
 | `beaver-builder` | Beaver Builder and Beaver Themer | JSON, WXR, `.dat` | |
 | `avada` | Avada Builder | Shortcodes, WXR | `[fusion_*]` |
@@ -226,6 +226,8 @@ carry over as text for rebuilding the form on the destination.
 ./devtb transform-site oxygen-6 bootstrap oxygen-page-meta.json -o oxygen-html
 ./devtb transform-site avada gutenberg wordpress-export.xml -o avada-blocks
 ./devtb transform-site avada bootstrap avada-layout.txt -o avada-html
+./devtb transform-site thrive gutenberg tve-lp-landing-page.zip -o thrive-blocks
+./devtb transform-site thrive bootstrap tve-content-page.zip -o thrive-html
 ```
 
 Bricks accepts template JSON, multi-template ZIPs, and the global transfer ZIP.
@@ -253,6 +255,12 @@ Avada accepts WordPress WXR and saved Builder shortcodes. The site adapter
 keeps nested content, internal links, attachment references, and Library
 templates. It uses static equivalents for interactive elements where possible
 and flags theme styling and plugin-dependent features in preflight.
+
+Thrive Architect accepts landing-page and regular-content ZIPs, unpacked
+exports, WordPress WXR, and saved TCB HTML. Bundled raster files are written
+under `assets/thrive/` and listed in the manifest. Serve them with the HTML
+site or upload them to WordPress and relink the Gutenberg blocks. Preflight
+flags source styling, Thrive actions, and form integrations for review.
 
 These routes emit `site-manifest.json` and `preflight.json` alongside Gutenberg
 block markup or standalone Bootstrap pages. The manifest maps each source

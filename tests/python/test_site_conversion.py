@@ -1956,3 +1956,78 @@ def test_avada_native_wxr_preserves_nested_content_and_routes(tmp_path, target):
     assert {entry["type"] for entry in report["pages"][0]["rebuild"]} >= {
         "fusion_accordion", "fusion_images", "contact-form-7",
     }
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_native_thrive_archive_keeps_order_assets_and_lightbox(tmp_path, target):
+    import base64
+
+    asset_id = "a" * 32
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJ1sAAAAASUVORK5CYII="
+    )
+    image = f'<img src="{{{{img={asset_id}}}}}" alt="Thrive illustration">'
+    package = tmp_path / "tve-lp-sample.zip"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("lp.json", json.dumps({
+            "post_title": "Thrive archive", "tve_version": "3.9.3",
+            "tve_landing_page": "sample", "image_map": {asset_id: "sample.png"},
+            "sections": {"header": {"meta_input": {"tve_updated_post": "<h2>Saved header</h2>"}}},
+            "lightbox": {"7": {"post_title": "Download overlay"}},
+        }))
+        archive.writestr(
+            "lp.html",
+            '<div class="tcb-flex-row"><div class="tcb-flex-col">'
+            '<p>Start <strong>here</strong> and <a href="/guide/">read the guide</a>.</p>'
+            '<div class="tcb-button-block"><a href="#media">Go to media</a></div>'
+            '</div><div class="tcb-flex-col">'
+            f'<figure id="media">{image}<figcaption>Captured caption</figcaption></figure>'
+            '<form action="https://source.example/submit"><label>Email address</label>'
+            '<input placeholder="Enter email"></form><a href="javascript:void(0)">Share</a>'
+            '</div></div>Keep trailing copy.',
+        )
+        archive.writestr("lightboxes/7.html", f"<h3>Overlay title</h3><span>{image}</span>")
+        archive.writestr(f"images/{asset_id}.img_file", png)
+
+    output = tmp_path / "site"
+    result = run_site("thrive", target, package, output, "--dry-run")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not output.exists()
+    result = run_site("thrive-architect", target, package, output)
+    assert result.returncode == 0, result.stdout + result.stderr
+    manifest = json.loads((output / "site-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["source"]["version"] == "3.9.3"
+    assert manifest["source"]["format"] == "thrive-landing-page-archive"
+    assert manifest["pages"][0]["placement"] == {"type": "landing-page", "template": "sample"}
+    assert manifest["pages"][1]["placement"] == {"type": "lightbox", "original_id": "7"}
+    asset, = manifest["assets"]
+    assert (output / asset).read_bytes() == png
+    assert run_site("thrive", target, package, output).returncode == 0
+
+    home = (output / "index.html").read_text(encoding="utf-8")
+    lightbox = (output / manifest["pages"][1]["output"]).read_text(encoding="utf-8")
+    assert 'Start <strong>here</strong> and <a href="/guide/">read the guide</a>.' in home
+    assert "Saved header</h2>" in home
+    assert f'src="{asset}"' in home and 'alt="Thrive illustration"' in home
+    assert f'src="../../{asset}"' in lightbox
+    if target == "gutenberg":
+        assert "<!-- wp:image -->" in lightbox
+    assert "<figcaption>Captured caption</figcaption>" in home
+    assert "Keep trailing copy." in home
+    assert "Email address" in home and "Enter email" in home
+    assert "<form" not in home and "javascript:" not in home
+
+    report = json.loads((output / "preflight.json").read_text(encoding="utf-8"))
+    assert report["pages"][0]["shortfalls"] == {}
+    assert {item["type"] for item in report["pages"][0]["rebuild"]} == {"element-event", "lead-form"}
+
+
+def test_thrive_rejects_unsafe_archive_member(tmp_path):
+    package = tmp_path / "traversal.zip"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("../lp.json", "{}")
+    output = tmp_path / "site"
+    result = run_site("thrive", "bootstrap", package, output)
+    assert result.returncode == 1
+    assert "Invalid or duplicate Thrive ZIP member" in result.stderr
+    assert not output.exists()

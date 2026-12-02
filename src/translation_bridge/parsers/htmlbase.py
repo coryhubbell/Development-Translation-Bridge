@@ -24,19 +24,23 @@ from typing import Any, Dict, List, Optional
 
 from translation_bridge.parsers.universal import UniversalDocument, UniversalElement
 
-_VOID_TAGS = {"img", "br", "hr", "input", "meta", "link", "source"}
+_VOID_TAGS = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+}
 _STRUCTURAL_TAGS = {"section", "div", "article", "main", "header", "footer", "aside", "figure"}
 _SKIP_TAGS = {"script", "style", "head", "title"}
 
 
 class _Node:
-    __slots__ = ("tag", "attrs", "children", "text")
+    __slots__ = ("tag", "attrs", "children", "text", "parts")
 
     def __init__(self, tag: str, attrs: Dict[str, str]):
         self.tag = tag
         self.attrs = attrs
         self.children: List["_Node"] = []
         self.text = ""
+        self.parts: List[_Node | str] = []
 
 
 class _TreeBuilder(HTMLParser):
@@ -47,12 +51,16 @@ class _TreeBuilder(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         node = _Node(tag, dict(attrs))
-        self.stack[-1].children.append(node)
+        self._append_node(node)
         if tag not in _VOID_TAGS:
             self.stack.append(node)
 
     def handle_startendtag(self, tag, attrs):
-        self.stack[-1].children.append(_Node(tag, dict(attrs)))
+        self._append_node(_Node(tag, dict(attrs)))
+
+    def _append_node(self, node):
+        self.stack[-1].children.append(node)
+        self.stack[-1].parts.append(node)
 
     def handle_endtag(self, tag):
         for i in range(len(self.stack) - 1, 0, -1):
@@ -62,13 +70,15 @@ class _TreeBuilder(HTMLParser):
 
     def handle_data(self, data):
         self.stack[-1].text += data
+        self.stack[-1].parts.append(data)
+
+
+def _joined_text(node: _Node) -> str:
+    return "".join(part if isinstance(part, str) else _joined_text(part) for part in node.parts)
 
 
 def _node_text(node: _Node) -> str:
-    parts = [node.text]
-    for child in node.children:
-        parts.append(_node_text(child))
-    return "".join(parts).strip()
+    return _joined_text(node).strip()
 
 
 def _classes(node: _Node) -> List[str]:

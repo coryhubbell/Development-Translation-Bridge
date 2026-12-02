@@ -18,6 +18,7 @@ from translation_bridge.parsers.htmlbase import (
     _classes,
     _node_text,
 )
+from translation_bridge.parsers.thrive_portable import parse_portable_thrive
 from translation_bridge.parsers.universal import (
     UniversalDocument,
     analyze_document,
@@ -38,6 +39,9 @@ class ThriveParser(HTMLSourceParser):
 
     framework = "thrive"
     button_class_hints = ("tcb-button", "tve_btn")
+
+    def parse_portable(self, content: str):
+        return parse_portable_thrive(content)
 
     def _walk(self, node, is_inner: bool) -> Optional[UniversalElement]:
         classes = _classes(node)
