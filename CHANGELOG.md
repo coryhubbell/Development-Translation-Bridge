@@ -11,6 +11,20 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 Nothing yet.
 
+## [5.3.0]
+
+### Added
+
+- Convert native Bricks, Kadence, WPBakery, Beaver Builder and Themer, Oxygen 6, Avada, and Thrive Architect exports to Gutenberg block markup or Bootstrap HTML through the standalone CLI.
+- Report source and output counts, internal links, remote or bundled assets, and builder behavior that needs rebuilding.
+
+### Fixed
+
+- Route Bricks exports to their native adapter and use the canonical fallback when an Elementor kit has no registered destination pair.
+- Preserve nested Kadence button labels and links in both runtimes.
+- Render WPBakery custom heading labels as readable text in portable output.
+- Pin standalone Bootstrap documents to Bootstrap 5.3.9.
+
 ## [5.2.0] — 2026-12-02
 
 ### Added
@@ -592,7 +606,8 @@ Kadence + Thrive converters and CMS re-association. Full notes:
   DIVI, Elementor, Avada Fusion, and Bricks (20 translation pairs).
   Full notes: [RELEASE_NOTES_V3.0.0.md](RELEASE_NOTES_V3.0.0.md).
 
-[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.2.0...HEAD
+[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.3.0...HEAD
+[5.3.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.2.0...v5.3.0
 [5.2.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.1.1...v5.2.0
 [5.1.1]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.1.0...v5.1.1
 [5.1.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.0.0...v5.1.0

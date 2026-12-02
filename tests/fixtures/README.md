@@ -10,9 +10,11 @@ This directory contains representative test fixtures for the supported page buil
 | Elementor | `elementor/simple-page.json` | JSON | Elementor widget JSON structure |
 | Elementor mixed legacy and Atomic | `elementor/mixed-legacy-atomic.json` | JSON | Synthetic regression fixture for direct `e-*` element types |
 | Elementor 4.4.2 | `elementor/mixed-elementor-4.4.2-export.json` | JSON | Template exported by Elementor 4.4.2 using synthetic content on WordPress 7.1.5 |
+| Kadence Blocks 3.9.2 | `kadence/native-3.9.2.html` | Block HTML | Saved and read back from a WordPress 7.1.5 draft with native columns, an advanced heading, two attribute-based buttons, and a core paragraph |
 | DIVI | `divi/simple-page.txt` | Shortcodes | DIVI Builder shortcodes |
 | Gutenberg | `gutenberg/simple-page.html` | Block HTML | WordPress block editor markup |
 | WPBakery | `wpbakery/simple-page.txt` | Shortcodes | WPBakery/Visual Composer shortcodes |
+| WPBakery responsive export | `wpbakery/responsive-wxr.xml` | WXR | Synthetic coverage of generated per-device CSS, custom viewport widths, and internal links |
 | Beaver Builder | `beaver-builder/simple-page.dat` | Serialized PHP | Beaver Builder module data |
 | Oxygen | `oxygen/simple-page.json` | JSON | Oxygen Builder JSON structure |
 | Bricks | `bricks/simple-page.json` | JSON | Bricks Builder JSON format |

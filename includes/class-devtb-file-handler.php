@@ -6,7 +6,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage CLI
- * @version    5.2.0
+ * @version    5.3.0
  */
 
 class DEVTB_File_Handler {

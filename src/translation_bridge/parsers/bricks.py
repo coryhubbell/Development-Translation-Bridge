@@ -22,8 +22,10 @@ Accepted input shapes:
 
 from __future__ import annotations
 
+from html import escape
 import json
 from typing import Any, Dict, List, Optional, Union
+from urllib.parse import urlsplit
 
 from translation_bridge.parsers.universal import (
     UniversalDocument,
@@ -47,6 +49,7 @@ _WIDGET_TYPES = {
     "heading": "heading",
     "text": "text-editor",
     "text-basic": "text-editor",
+    "text-link": "text-editor",
     "rich-text": "text-editor",
     "button": "button",
     "image": "image",
@@ -90,6 +93,9 @@ _WIDGET_TYPES = {
 class BricksParser:
     """Parse Bricks Builder JSON into a UniversalDocument."""
 
+    def __init__(self, portable: bool = False):
+        self.portable = portable
+
     def parse_file(self, file_path: str) -> UniversalDocument:
         with open(file_path, "r", encoding="utf-8") as handle:
             return self.parse(json.load(handle))
@@ -98,7 +104,7 @@ class BricksParser:
         if isinstance(data, str):
             data = json.loads(data)
 
-        elements = self._extract_element_list(data)
+        elements = self.extract_element_list(data)
         if not elements:
             return UniversalDocument()
 
@@ -117,9 +123,10 @@ class BricksParser:
     # Input-shape handling
     # ------------------------------------------------------------------
 
-    def _extract_element_list(self, data: Any) -> List[Dict[str, Any]]:
+    @staticmethod
+    def extract_element_list(data: Any) -> List[Dict[str, Any]]:
         if isinstance(data, dict):
-            for key in ("content", "elements"):
+            for key in ("content", "elements", "header", "footer"):
                 if isinstance(data.get(key), list):
                     return [el for el in data[key] if isinstance(el, dict)]
             return []
@@ -182,6 +189,15 @@ class BricksParser:
         settings = element.get("settings") if isinstance(element.get("settings"), dict) else {}
         element_id = str(element.get("id", ""))
 
+        if self.portable and name in ("nav-nested", "dropdown", "accordion-nested", "tabs-nested"):
+            node = UniversalElement(id=element_id, el_type="container", is_inner=is_inner)
+            if name == "dropdown" and settings.get("text"):
+                node.elements.append(UniversalElement(
+                    id="", el_type="widget", widget_type="text-editor",
+                    settings=self._widget_settings("text-link", settings), is_inner=True,
+                ))
+            return node
+
         # Canonicalize `:tablet_portrait` / `:mobile_portrait` setting-key
         # suffixes so responsive data survives cross-framework conversions.
         canonical = bricks_settings_to_canonical(settings)
@@ -197,6 +213,8 @@ class BricksParser:
             )
 
         widget_type = _WIDGET_TYPES.get(name, "text-editor")
+        if self.portable and name in ("form", "code", "shortcode"):
+            widget_type = "html"
         return UniversalElement(
             id=element_id,
             el_type="widget",
@@ -222,8 +240,13 @@ class BricksParser:
         if name == "heading":
             out["title"] = text or ""
             out["header_size"] = settings.get("tag", "h2")
-        elif name in ("text", "text-basic", "rich-text"):
-            out["editor"] = text or settings.get("content", "")
+        elif name in ("text", "text-basic", "text-link", "rich-text"):
+            content = text or settings.get("content", "")
+            link = settings.get("link")
+            url = link.get("url") if isinstance(link, dict) else None
+            if isinstance(url, str) and url and urlsplit(url).scheme in ("", "http", "https", "mailto", "tel"):
+                content = f'<a href="{escape(url, quote=True)}">{content}</a>'
+            out["editor"] = content
         elif name == "button":
             out["text"] = text or ""
             link = settings.get("link")
@@ -245,8 +268,22 @@ class BricksParser:
             icon = settings.get("icon")
             if isinstance(icon, dict):
                 out["selected_icon"] = {"value": icon.get("icon", "")}
+        elif name == "form" and self.portable:
+            labels = [
+                field.get("label") for field in (settings.get("fields") or [])
+                if isinstance(field, dict) and isinstance(field.get("label"), str)
+                and field["label"] and not field.get("isHoneypot")
+            ]
+            content = "<p>Bricks form requires manual setup.</p>"
+            if labels:
+                content += "<ul>" + "".join(f"<li>{escape(label)}</li>" for label in labels) + "</ul>"
+            submit = settings.get("submitButtonText")
+            if isinstance(submit, str) and submit:
+                content += f"<p>Submit button: {escape(submit)}</p>"
+            out["html"] = content
         elif name in ("code", "shortcode"):
-            out["html"] = settings.get("code", settings.get("shortcode", ""))
+            content = settings.get("code", settings.get("shortcode", ""))
+            out["html"] = f"<pre>{escape(str(content))}</pre>" if self.portable else content
         elif name == "testimonials":
             items = settings.get("items")
             if isinstance(items, list) and items and isinstance(items[0], dict):

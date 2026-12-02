@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from dataclasses import dataclass, field
 import re
 
-from .bootstrap import BootstrapConverter
+from .bootstrap import BOOTSTRAP_CSS_LINK, BOOTSTRAP_SCRIPT, BootstrapConverter
 
 
 @dataclass
@@ -461,7 +461,7 @@ class TemplatePartGenerator:
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{title} - {site_name}</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  {BOOTSTRAP_CSS_LINK}
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
@@ -474,7 +474,7 @@ class TemplatePartGenerator:
 
 {footer_html}
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+{BOOTSTRAP_SCRIPT}
 </body>
 </html>"""
 

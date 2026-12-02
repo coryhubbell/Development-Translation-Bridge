@@ -10,7 +10,16 @@ from html import escape
 
 
 # Upstream framework version this converter is calibrated against.
-TARGET_CMS_VERSION: str = "5.3.8"
+TARGET_CMS_VERSION: str = "5.3.9"
+_BOOTSTRAP_CDN = f"https://cdn.jsdelivr.net/npm/bootstrap@{TARGET_CMS_VERSION}/dist"
+BOOTSTRAP_CSS_LINK = (
+    f'<link href="{_BOOTSTRAP_CDN}/css/bootstrap.min.css" rel="stylesheet" '
+    'integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">'
+)
+BOOTSTRAP_SCRIPT = (
+    f'<script src="{_BOOTSTRAP_CDN}/js/bootstrap.bundle.min.js" '
+    'integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous"></script>'
+)
 
 
 class BootstrapConverter:
@@ -130,7 +139,7 @@ class BootstrapConverter:
             '  <meta charset="UTF-8">',
             '  <meta name="viewport" content="width=device-width, initial-scale=1.0">',
             "  <title>Converted Page</title>",
-            '  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">',
+            f"  {BOOTSTRAP_CSS_LINK}",
             '  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">',
             "  <style>",
             "    * { box-sizing: border-box; }",
@@ -191,7 +200,7 @@ class BootstrapConverter:
             html_parts.append(self._convert_element(element))
 
         html_parts.extend([
-            '  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>',
+            f"  {BOOTSTRAP_SCRIPT}",
             "</body>",
             "</html>",
         ])
@@ -268,6 +277,9 @@ class BootstrapConverter:
             class_parts.append("section-boxed")
         elif content_width == "full" or stretch_section:
             class_parts.append("section-full-width")
+
+        if settings.get("_layout_grid"):
+            class_parts.extend(("row", "g-0"))
 
         # Background handling - gradient, image, video, or solid
         bg_type = settings.get("background_background", "")
@@ -369,11 +381,14 @@ class BootstrapConverter:
         css_classes = settings.get("_css_classes", "")
         if css_classes:
             class_parts.append(css_classes)
+        if settings.get("_site_style_class"):
+            class_parts.append(escape(settings["_site_style_class"]))
 
         # Build attributes
         style_attr = f' style="{"; ".join(style_parts)}"' if style_parts else ""
         class_attr = f' class="{" ".join(class_parts)}"' if class_parts else ""
-        id_attr = f' id="{element_id}"' if element_id and self.include_metadata else ""
+        anchor = settings.get("_element_id") or (element_id if self.include_metadata else "")
+        id_attr = f' id="{escape(str(anchor))}"' if anchor else ""
 
         # Custom CSS as data attribute for reference
         custom_css_attr = ""
@@ -385,7 +400,9 @@ class BootstrapConverter:
             self._convert_element(child, depth + 1) for child in children
         )
 
-        tag = "div" if is_inner else "section"
+        tag = settings.get("_semantic_tag")
+        if tag not in {"div", "section", "article", "main", "aside", "header", "footer", "nav"}:
+            tag = "div" if is_inner else "section"
         return f"""{indent}<{tag}{id_attr}{class_attr}{style_attr}{custom_css_attr}>
 {child_html}
 {indent}</{tag}>"""
@@ -400,6 +417,8 @@ class BootstrapConverter:
         # Determine column size
         col_size = settings.get("_column_size", 100)
         col_class = self._size_to_bootstrap_col(col_size)
+        if settings.get("_site_style_class"):
+            col_class += " " + escape(settings["_site_style_class"])
 
         # Convert children
         child_html = "\n".join(
@@ -486,7 +505,8 @@ class BootstrapConverter:
 
         style_attr = f' style="{"; ".join(style_parts)}"' if style_parts else ""
 
-        return f"{indent}<{tag}{style_attr}>{escape(title)}</{tag}>"
+        anchor = f' id="{escape(settings["_element_id"])}"' if settings.get("_element_id") else ""
+        return f"{indent}<{tag}{anchor}{style_attr}>{escape(title)}</{tag}>"
 
     def _convert_text_editor(self, element: Dict[str, Any], depth: int = 0) -> str:
         """Convert text-editor widget (preserves HTML content)."""
@@ -589,7 +609,8 @@ class BootstrapConverter:
 
         style_attr = f' style="{"; ".join(style_parts)}"'
 
-        return f'{indent}<a href="{escape(url)}" class="btn{hover_class}"{style_attr}>{escape(text)}</a>'
+        target = ' target="_blank" rel="noopener"' if isinstance(link, dict) and link.get("is_external") else ""
+        return f'{indent}<a href="{escape(url)}" class="btn{hover_class}"{target}{style_attr}>{escape(text)}</a>'
 
     def _convert_image(self, element: Dict[str, Any], depth: int = 0) -> str:
         """Convert image widget."""

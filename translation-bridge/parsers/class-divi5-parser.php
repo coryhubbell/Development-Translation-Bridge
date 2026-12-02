@@ -33,6 +33,7 @@ namespace DEVTB\TranslationBridge\Parsers;
 
 use DEVTB\TranslationBridge\Core\DEVTB_Parser_Interface;
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
+use DEVTB\TranslationBridge\Utils\DEVTB_Block_Markup;
 use DEVTB\TranslationBridge\Utils\DEVTB_Responsive_Helper;
 use DEVTB\TranslationBridge\Utils\DEVTB_JSON_Helper;
 
@@ -118,67 +119,7 @@ class DEVTB_DIVI5_Parser implements DEVTB_Parser_Interface {
 			return parse_blocks( $content );
 		}
 
-		return $this->manual_parse_blocks( $content );
-	}
-
-	/**
-	 * Manual block tokeniser (mirrors DEVTB_Gutenberg_Parser::manual_parse_blocks).
-	 *
-	 * @param string $content Content to tokenise.
-	 * @return array<int, array<string, mixed>>
-	 */
-	private function manual_parse_blocks( string $content ): array {
-		$roots = [];
-		$stack = [];
-		$append = static function ( array $block ) use ( &$roots, &$stack ): void {
-			if ( $stack === [] ) {
-				$roots[] = $block;
-			} else {
-				$stack[ array_key_last( $stack ) ]['innerBlocks'][] = $block;
-			}
-		};
-
-		$pattern = '/<!--\s+(\/)?wp:([a-z0-9_\-\/]+)(?:\s+(\{.*?\}))?\s+(\/)?-->/s';
-		preg_match_all( $pattern, $content, $matches, PREG_OFFSET_CAPTURE | PREG_SET_ORDER );
-		$cursor = 0;
-		foreach ( $matches as $match ) {
-			[ $token, $offset ] = $match[0];
-			$parent = array_key_last( $stack );
-			if ( $parent !== null ) {
-				$stack[ $parent ]['innerHTML'] .= substr( $content, $cursor, $offset - $cursor );
-			}
-			$cursor = $offset + strlen( $token );
-			$name = $match[2][0];
-
-			if ( $match[1][0] === '/' ) {
-				if ( $parent !== null && $stack[ $parent ]['blockName'] === $name ) {
-					$append( array_pop( $stack ) );
-				}
-				continue;
-			}
-
-			$attrs = json_decode( $match[3][0] ?? '', true );
-			$block = [
-				'blockName'   => $name,
-				'attrs'       => is_array( $attrs ) ? $attrs : [],
-				'innerHTML'   => '',
-				'innerBlocks' => [],
-			];
-			if ( ( $match[4][0] ?? '' ) === '/' ) {
-				$append( $block );
-			} else {
-				$stack[] = $block;
-			}
-		}
-
-		if ( $stack !== [] ) {
-			$stack[ array_key_last( $stack ) ]['innerHTML'] .= substr( $content, $cursor );
-		}
-		while ( $stack !== [] ) {
-			$append( array_pop( $stack ) );
-		}
-
-		return $roots;
+		return DEVTB_Block_Markup::parse( $content );
 	}
 
 	/**

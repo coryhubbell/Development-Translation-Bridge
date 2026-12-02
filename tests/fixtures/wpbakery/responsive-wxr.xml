@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wp="http://wordpress.org/export/1.2/">
+  <channel>
+    <title>Sample WPBakery migration</title>
+    <wp:wxr_version>1.2</wp:wxr_version>
+    <item>
+      <title>Responsive WPBakery page</title>
+      <link>https://example.test/</link>
+      <wp:post_id>30</wp:post_id>
+      <wp:post_name>home</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <content:encoded><![CDATA[
+[vc_row css=".vc_custom_123{padding-top:48px!important;background-color:#123456;}"][vc_column width="1/2"][vc_custom_heading text="<strong>Responsive WPBakery migration</strong> &amp; layout" font_container="tag:h1"][vc_column_text]<p><a href="/details/">Read our guide</a></p>[/vc_column_text][/vc_column][vc_column width="1/2"][vc_column_text css=".vc_custom_456{margin-top:8px;}"]<p>Desktop and tablet message</p>[/vc_column_text][/vc_column][/vc_row]
+      ]]></content:encoded>
+      <wp:postmeta>
+        <wp:meta_key>_wpb_shortcodes_custom_css</wp:meta_key>
+        <wp:meta_value><![CDATA[
+          @media only screen and (max-width: 1038px) {.vc_custom_123{padding-top:28px!important;}}
+          @media (max-width: 692px) {.vc_custom_123{padding-top:14px!important;}}
+          @media (max-width: 513px) {.vc_custom_456{display:none!important;}}
+        ]]></wp:meta_value>
+      </wp:postmeta>
+      <wp:postmeta>
+        <wp:meta_key>_wpb_post_custom_css</wp:meta_key>
+        <wp:meta_value><![CDATA[
+          .unrelated-theme-rule{padding:100px;}
+        ]]></wp:meta_value>
+      </wp:postmeta>
+    </item>
+    <item>
+      <title>Details</title>
+      <link>https://example.test/details/</link>
+      <wp:post_id>31</wp:post_id>
+      <wp:post_name>details</wp:post_name>
+      <wp:post_type>page</wp:post_type>
+      <content:encoded><![CDATA[[vc_row][vc_column][vc_column_text]<h2>Details for site readers</h2>[/vc_column_text][/vc_column][/vc_row]]]></content:encoded>
+    </item>
+  </channel>
+</rss>

@@ -189,9 +189,21 @@ class GutenbergConverter:
             col_size_num = 100.0
         if col_size_num != 100:
             # Canonical core/column width is a string with unit (e.g. "50%").
-            attrs["width"] = f"{col_size_num}%"
+            attrs["width"] = f"{col_size_num:g}%"
 
-        html = f'<div class="wp-block-column">\n{inner_content}\n</div>'
+        classes = ["wp-block-column"]
+        if css_class := settings.get("_site_style_class"):
+            attrs["className"] = " ".join(filter(None, (attrs.get("className"), css_class)))
+            classes.append(escape(attrs["className"]))
+        styles = []
+        background = attrs.get("style", {}).get("color", {}).get("background")
+        if background:
+            classes.append("has-background")
+            styles.append(f"background-color:{background}")
+        if attrs.get("width"):
+            styles.append(f"flex-basis:{attrs['width']}")
+        style = f' style="{escape(";".join(styles))}"' if styles else ""
+        html = f'<div class="{" ".join(classes)}"{style}>\n{inner_content}\n</div>'
         return self._build_block("core/column", attrs, html)
 
     def _convert_widget(self, widget: Dict[str, Any]) -> str:
@@ -299,7 +311,8 @@ class GutenbergConverter:
             attrs["textAlign"] = align
         attrs.update(self._denormalize_settings(settings))
         # `wp-block-heading` is canonical since WP 6.3.
-        html = f'<h{level} class="wp-block-heading">{escape(str(title))}</h{level}>'
+        anchor = f' id="{escape(attrs["anchor"])}"' if isinstance(settings.get("_element_id"), str) and attrs.get("anchor") else ""
+        html = f'<h{level} class="wp-block-heading"{anchor}>{escape(str(title))}</h{level}>'
         return self._build_block("core/heading", attrs, html)
 
     def _build_paragraph_block(self, settings: Dict[str, Any], content: str = "") -> str:
@@ -755,8 +768,14 @@ class GutenbergConverter:
     def _build_columns_block(self, columns: List[Dict[str, Any]], settings: Dict[str, Any]) -> str:
         column_blocks = [self._convert_column(c) for c in columns if isinstance(c, dict)]
         inner = "\n".join(column_blocks)
-        html = f'<div class="wp-block-columns">\n{inner}\n</div>'
-        return self._build_block("core/columns", self._denormalize_settings(settings), html)
+        attrs = self._denormalize_settings(settings)
+        css_class = settings.get("_site_style_class", "")
+        suffix = ""
+        if css_class:
+            attrs["className"] = " ".join(filter(None, (attrs.get("className"), css_class)))
+            suffix = " " + escape(attrs["className"])
+        html = f'<div class="wp-block-columns{suffix}">\n{inner}\n</div>'
+        return self._build_block("core/columns", attrs, html)
 
     def _build_group_block(self, children: List[Dict[str, Any]], settings: Dict[str, Any]) -> str:
         inner_blocks: List[str] = []
@@ -773,7 +792,20 @@ class GutenbergConverter:
             else:
                 inner_blocks.append(self._convert_component(child))
         inner = "\n".join(b for b in inner_blocks if b)
-        return self._wrap_in_group(inner, self._denormalize_settings(settings))
+        attrs = self._denormalize_settings(settings)
+        tag = settings.get("_semantic_tag", "div")
+        if tag in {"section", "article", "main", "aside", "header", "footer", "nav"}:
+            attrs["tagName"] = tag
+        else:
+            tag = "div"
+        if css_class := settings.get("_site_style_class"):
+            attrs["className"] = " ".join(filter(None, (attrs.get("className"), css_class)))
+        anchor = f' id="{escape(settings["_element_id"])}"' if settings.get("_element_id") else ""
+        if tag != "div" or settings.get("_site_style_class") or anchor:
+            css_suffix = " " + escape(attrs["className"]) if attrs.get("className") else ""
+            html = f'<{tag} class="wp-block-group{css_suffix}"{anchor}>\n{inner}\n</{tag}>'
+            return self._build_block("core/group", attrs, html)
+        return self._wrap_in_group(inner, attrs)
 
     def _wrap_in_group(self, inner_content: str, attrs: Dict[str, Any]) -> str:
         html = f'<div class="wp-block-group">\n{inner_content}\n</div>'

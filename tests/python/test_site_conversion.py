@@ -11,6 +11,7 @@ Tests cover:
 
 import json
 import pytest
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -1505,5 +1506,529 @@ class TestEdgeCases:
         assert "Hello" in result
 
 
+def run_site(source, target, path, output, *flags):
+    return subprocess.run(
+        [sys.executable, "-m", "translation_bridge.cli", "transform-site",
+         source, target, str(path), "-o", str(output), *flags],
+        capture_output=True, text=True,
+    )
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_native_bricks_template_and_global_site_archive(tmp_path, target):
+    home = {
+        "id": 1, "name": "trial-home", "title": "Home", "type": "content",
+        "content": [
+            {"id": "hero", "name": "heading", "settings": {"text": "Bricks native heading"}},
+            {"id": "guide", "name": "text-link",
+             "settings": {"text": "Read the field guide", "link": {"url": "/guide/"}}},
+            {"id": "form", "name": "form", "settings": {
+                "fields": [{"label": "Your phone"}], "submitButtonText": "Send request",
+            }},
+        ],
+    }
+    guide = {"id": 2, "name": "trial-guide", "title": "Guide", "type": "content",
+             "content": [{"id": "text", "name": "text", "settings": {"text": "Field guide"}}]}
+    template = tmp_path / "home.json"
+    template.write_text(json.dumps(home))
+    standalone = tmp_path / "standalone"
+    assert run_site("bricks", target, template, standalone).returncode == 0
+    assert (standalone / "trial-home.html").is_file()
+
+    archive = tmp_path / "global.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("manifest.json", json.dumps({
+            "schema": "bricks/unified-global-transfer", "version": 1,
+            "site": {"bricksVersion": "2.4.6"},
+            "types": {"templates": {"items": [
+                {"path": "structure/templates/home.json", "requires": {"classes": [{"id": "missing"}]}},
+                {"path": "structure/templates/guide.json"},
+            ]}},
+        }))
+        for page, name in ((home, "home"), (guide, "guide")):
+            bundle.writestr(f"structure/templates/{name}.json", json.dumps(page))
+    destination = tmp_path / "output"
+    preview = run_site("bricks", target, archive, destination, "--dry-run")
+    assert preview.returncode == 0 and "unresolved_links" in preview.stdout
+    assert not destination.exists()
+    run = run_site("bricks", target, archive, destination)
+    assert run.returncode == 0, run.stderr
+    manifest = json.loads((destination / "site-manifest.json").read_text())
+    report = json.loads((destination / "preflight.json").read_text())
+    assert manifest["source"]["version"] == "2.4.6"
+    assert [page["output"] for page in manifest["pages"]] == ["index.html", "guide.html"]
+    assert report["pages"][0]["shortfalls"] == {}
+    assert report["pages"][0]["unresolved_links"] == []
+    assert any(issue.get("missing") == ["missing"] for issue in report["issues"])
+    page = (destination / "index.html").read_text()
+    href = "guide.html" if target == "bootstrap" else "/guide/"
+    assert f'href="{href}"' in page
+    assert all(value in page for value in ("Bricks native heading", "Your phone", "Send request"))
+
+
+def test_bricks_rejects_non_migration_archive_before_writing(tmp_path):
+    archive = tmp_path / "wrong.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("manifest.json", json.dumps({"types": {"templates": {}}}))
+    destination = tmp_path / "output"
+    run = run_site("bricks", "bootstrap", archive, destination)
+    assert run.returncode == 1
+    assert "Unsupported Bricks Global Export manifest" in run.stderr
+    assert not destination.exists()
+
+
+def test_elementor_site_uses_the_universal_converter(sample_elementor_data, tmp_path):
+    kit = tmp_path / "kit"
+    kit.mkdir()
+    (kit / "content.json").write_text(json.dumps({"pages": [
+        {"id": 1, "title": "Home", "slug": "home", "elements": sample_elementor_data},
+    ]}))
+    destination = tmp_path / "output"
+    run = run_site("elementor", "bricks", kit, destination)
+    assert run.returncode == 0, run.stderr
+    assert "Welcome to Our Site" in json.dumps(json.loads((destination / "home.json").read_text()))
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_native_kadence_page_and_pattern_keep_all_buttons(tmp_path, target):
+    native = Path(__file__).parent.parent / "fixtures" / "kadence" / "native-3.9.2.html"
+    pattern = tmp_path / "field-guide.json"
+    pattern.write_text(json.dumps({"__file": "wp_block", "title": "Field Guide",
+                                  "content": native.read_text()}))
+    for source, output in ((native, "native-3-9-2"), (pattern, "field-guide")):
+        destination = tmp_path / output
+        run = run_site("kadence", target, source, destination)
+        assert run.returncode == 0, run.stderr
+        converted = (destination / f"{output}.html").read_text()
+        guide_url = "field-guide.html" if source == pattern and target == "bootstrap" else "/field-guide/"
+        for match in ("Native Kadence migration heading", "Read the field guide", "See the details",
+                      f'href="{guide_url}"', 'href="/details/"', "Core paragraph beside Kadence blocks"):
+            assert converted.count(match) == 1
+        report = json.loads((destination / "preflight.json").read_text())
+        assert report["pages"][0]["source_counts"]["links"] == 2
+        assert report["pages"][0]["shortfalls"] == {}
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_wpbakery_wxr_carries_compiled_styles_and_custom_breakpoints(tmp_path, target):
+    export = Path(__file__).parent.parent / "fixtures" / "wpbakery" / "responsive-wxr.xml"
+    output = tmp_path / target
+    run = run_site("wpbakery", target, export, output)
+    assert run.returncode == 0, run.stderr
+    manifest = json.loads((output / "site-manifest.json").read_text())
+    report = json.loads((output / "preflight.json").read_text())
+    assert manifest["source"]["format"] == "wordpress-wxr"
+    assert [page["output"] for page in manifest["pages"]] == ["index.html", "details.html"]
+    assert manifest["pages"][0]["style_delivery"] == "embedded"
+    assert report["pages"][0]["media_queries"] == [
+        "only screen and (max-width: 1038px)", "(max-width: 692px)", "(max-width: 513px)",
+    ]
+    assert report["pages"][0]["shortfalls"] == {}
+    assert any(entry["type"] == "css" for entry in report["pages"][0]["rebuild"])
+    markup = (output / "index.html").read_text()
+    assert ">Responsive WPBakery migration &amp; layout</h1>" in markup
+    assert "&lt;strong&gt;" not in markup
+    assert "Desktop and tablet message" in markup
+    assert "padding-top:48px!important" in markup
+    assert "padding-top:28px!important" in markup
+    assert "padding-top:14px!important" in markup
+    assert "display:none!important" in markup
+    assert "unrelated-theme-rule" not in markup
+    assert "<style>" in markup
+    if target == "gutenberg":
+        assert 'class="wp-block-columns devtb-wpb-' in markup
+        assert '"width":"50%"' in markup
+        assert 'style="flex-basis:50%"' in markup
+    url = "details.html" if target == "bootstrap" else "/details/"
+    assert f'href="{url}"' in markup
+    assert "Details for site readers" in (output / "details.html").read_text()
+
+
+def test_wpbakery_shortcode_and_sidecar_keep_theme_fallback_text(tmp_path):
+    page = tmp_path / "home.txt"
+    page.write_text('[vc_row el_class="feature"][vc_column][banner]<h2>Feature</h2>[/banner][/vc_column][/vc_row]')
+    page.with_suffix(".css").write_text(
+        "@charset \"UTF-8\"; @media (min-width: 591px) and (max-width: 754px) "
+        "{.feature{margin-bottom:3em; background-image:url(https://example.test/image.png)}}"
+    )
+    output = tmp_path / "site"
+    run = run_site("wpbakery", "gutenberg", page, output)
+    assert run.returncode == 0, run.stderr
+    markup = (output / "index.html").read_text()
+    assert "<h2>Feature</h2>" in markup
+    assert "[banner]" not in markup
+    assert "margin-bottom:3em" in markup
+    assert "background-image" not in markup
+    report = json.loads((output / "preflight.json").read_text())
+    rebuild = report["pages"][0]["rebuild"]
+    assert {entry["type"] for entry in rebuild} == {"banner", "css"}
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+def _beaver_serialized(value):
+    """Encode the PHP export subset used by the Beaver regression fixtures."""
+    from types import SimpleNamespace
+
+    if value is None:
+        return "N;"
+    if isinstance(value, int):
+        return f"i:{value};"
+    if isinstance(value, str):
+        return f's:{len(value.encode("utf-8"))}:"{value}";'
+    if isinstance(value, SimpleNamespace):
+        fields = vars(value)
+        prefix = f'O:8:"stdClass":{len(fields)}:'
+    else:
+        fields = dict(enumerate(value)) if isinstance(value, list) else value
+        prefix = f"a:{len(fields)}:"
+    payload = "".join(_beaver_serialized(key) + _beaver_serialized(val) for key, val in fields.items())
+    return prefix + "{" + payload + "}"
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_native_beaver_box_and_themer_placement(tmp_path, target):
+    from types import SimpleNamespace
+    from xml.sax.saxutils import escape
+
+    fixture = tmp_path / "exports"
+    fixture.mkdir()
+    header = {
+        "outer": SimpleNamespace(node="outer", type="module", settings=SimpleNamespace(type="box")),
+        "inner": SimpleNamespace(node="inner", parent="outer", type="module",
+                                 settings=SimpleNamespace(type="box")),
+        "copy": SimpleNamespace(
+            node="copy", parent="inner", type="module",
+            settings=SimpleNamespace(
+                type="rich-text", text='<p>Café — <a href="/kit/">Kit</a></p>',
+                bb_css_code=".fl-rich-text { padding: 3px }", bb_js_code="/* exported node code */",
+            ),
+        ),
+    }
+    template = {
+        "head": SimpleNamespace(node="head", type="module", settings=SimpleNamespace(
+            type="heading", heading="Site heading", tag="h1",
+            connections=SimpleNamespace(heading=SimpleNamespace(object="site", property="title")),
+        )),
+        "custom": SimpleNamespace(
+            node="custom", type="module", settings=SimpleNamespace(
+                type="html", html='<div><a href="#details">Details</a><script>/* show as source */</script></div>',
+            ),
+        ),
+    }
+
+    (fixture / "templates-header.dat").write_text(
+        _beaver_serialized({"header": [SimpleNamespace(name="Shared", nodes=header)]}),
+        encoding="utf-8",
+    )
+    meta = {
+        "_fl_builder_data": _beaver_serialized(template),
+        "_fl_theme_layout_type": "part",
+        "_fl_theme_layout_hook": "fl_before_content",
+        "_fl_theme_layout_order": "2",
+        "_fl_theme_builder_locations": _beaver_serialized([{"type": "post", "id": "7"}]),
+        "_fl_theme_builder_logic": _beaver_serialized([[{"type": "user-role", "value": "subscriber"}]]),
+    }
+    postmeta = "".join(
+        f"<wp:postmeta><wp:meta_key>{key}</wp:meta_key>"
+        f"<wp:meta_value>{escape(value)}</wp:meta_value></wp:postmeta>"
+        for key, value in meta.items()
+    )
+    export = f"""<rss xmlns:wp="http://wordpress.org/export/1.2/"><channel>
+    <wp:wxr_version>1.2</wp:wxr_version>
+    <item><title>Shared</title><wp:post_id>10</wp:post_id>
+    <wp:post_type>fl-theme-layout</wp:post_type><wp:post_name>shared</wp:post_name>{postmeta}</item>
+    <item><title>Ignored WordPress content</title><wp:post_type>page</wp:post_type></item>
+    </channel></rss>"""
+    (fixture / "site.xml").write_text(export, encoding="utf-8")
+
+    out = tmp_path / "result"
+    dry = run_site("beaver-builder", target, fixture, out, "--dry-run")
+    assert dry.returncode == 0, dry.stdout + dry.stderr
+    assert not out.exists()
+    result = run_site("beaver-builder", target, fixture, out)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    manifest = json.loads((out / "site-manifest.json").read_text(encoding="utf-8"))
+    expected = {
+        "type": "part", "locations": [{"type": "post", "id": "7"}],
+        "logic": [[{"type": "user-role", "value": "subscriber"}]],
+        "hook": "fl_before_content", "order": "2",
+    }
+    part, header_page = manifest["pages"]
+    assert part["output"] == "templates/part/shared.html"
+    assert header_page["output"] == "templates/header/shared.html"
+    assert part["placement"] == expected
+    assert header_page["placement"] == {"type": "header"}
+
+    header_markup = (out / header_page["output"]).read_text(encoding="utf-8")
+    part_markup = (out / part["output"]).read_text(encoding="utf-8")
+    assert 'Café — <a href="/kit/">Kit</a>' in header_markup
+    assert ("<h1 class=" if target == "gutenberg" else "<h1>") in part_markup
+    assert "Site heading</h1>" in part_markup
+    assert "&lt;script&gt;" in part_markup
+    assert "<script>/* show as source */" not in part_markup
+
+    report = json.loads((out / "preflight.json").read_text(encoding="utf-8"))
+    entry = report["pages"][0]
+    assert entry["placement"] == expected
+    assert entry["shortfalls"] == {"links": 1}
+    assert {item["type"] for item in entry["rebuild"]} == {"dynamic-fields", "custom-html", "themer-placement"}
+    assert report["pages"][1]["shortfalls"] == {}
+    assert {(item["type"], item.get("node")) for item in report["pages"][1]["rebuild"]} >= {
+        ("css", "copy"), ("js", "copy"),
+    }
+    assert "exported node code" not in header_markup
+
+
+def test_beaver_rejects_non_data_objects_before_publishing(tmp_path):
+    foreign_class = tmp_path / "foreign-class.dat"
+    foreign_class.write_bytes(b'O:5:"Other":0:{}')
+    output = tmp_path / "converted"
+    result = run_site("beaver-builder", "bootstrap", foreign_class, output)
+    assert result.returncode == 1
+    assert "Unsupported class in PHP serialization" in result.stdout + result.stderr
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_native_oxygen_6_wordpress_export_keeps_content_and_template_metadata(tmp_path, target):
+    from xml.sax.saxutils import escape
+
+    fixture = Path(__file__).parents[1] / "fixtures/oxygen6/oxygen-6.2.3-page-meta.json"
+    raw = fixture.read_text(encoding="utf-8")
+    setup = {
+        "conditions": [{"type": "post-type", "value": "page"}],
+        "priority": 10,
+    }
+    guide = {
+        "root": {"id": 1, "data": {"type": "root"}, "children": [{
+            "id": 2, "data": {"type": "OxygenElements\\Text", "properties": {
+                "content": {"content": {"text": "Migration guide"}},
+                "settings": {"advanced": {"tag": "h1", "id": "details"}},
+            }},
+        }]},
+    }
+    header = {
+        "root": {"id": 1, "data": {"type": "root"}, "children": [{
+            "id": 2, "data": {"type": "OxygenElements\\Container", "properties": {
+                "settings": {"advanced": {"tag": "header"}},
+            }},
+            "children": [{
+                "id": 3, "data": {"type": "OxygenElements\\TextLink", "properties": {
+                    "content": {"content": {"text": "Read more", "url": "/guide/"}},
+                }},
+            }],
+        }]},
+    }
+
+    def wxr_item(post_id, post_type, slug, layout, template=None):
+        meta = {"_oxygen_data": layout}
+        if template:
+            meta["_oxygen_template_settings"] = json.dumps(template)
+        fields = "".join(
+            f"<wp:postmeta><wp:meta_key>{key}</wp:meta_key>"
+            f"<wp:meta_value>{escape(value)}</wp:meta_value></wp:postmeta>"
+            for key, value in meta.items()
+        )
+        return (
+            f"<item><title>{slug.title()}</title><link>https://oxygen-source.example/{slug}/</link>"
+            f"<wp:post_id>{post_id}</wp:post_id><wp:post_type>{post_type}</wp:post_type>"
+            f"<wp:post_name>{slug}</wp:post_name>{fields}</item>"
+        )
+
+    xml = tmp_path / "site.xml"
+    xml.write_text(
+        '<rss xmlns:wp="http://wordpress.org/export/1.2/"><channel><wp:wxr_version>1.2</wp:wxr_version>'
+        + wxr_item(10, "page", "overview", raw)
+        + wxr_item(11, "page", "guide", json.dumps({"tree_json_string": json.dumps(guide)}))
+        + wxr_item(12, "oxygen_header", "site-header", json.dumps({"tree_json_string": json.dumps(header)}), setup)
+        + "</channel></rss>",
+        encoding="utf-8",
+    )
+
+    output = tmp_path / "result"
+    result = run_site("oxygen-6", target, xml, output)
+    assert result.returncode == 0, result.stdout + result.stderr
+    manifest = json.loads((output / "site-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["source"]["format"] == "wordpress-wxr"
+    assert manifest["pages"][2]["placement"] == {"type": "header", "settings": setup}
+    header_path = output / "templates/header/site-header.html"
+    assert header_path.is_file() and "<header" in header_path.read_text(encoding="utf-8")
+    overview = (output / "overview.html").read_text(encoding="utf-8")
+    assert "Oxygen migration — café guide</h1>" in overview
+    assert "<strong>formatted copy</strong>" in overview
+    assert "<h2>Linked guide card</h2><p>Keep every nested child.</p></a>" in overview
+    assert 'alt="A migration proof image"' in overview
+    assert "<figcaption>Native image reference</figcaption></figure>" in overview
+    assert "<ul><li><p>First checklist item</p></li>" in overview
+    route = "guide.html" if target == "bootstrap" else "/guide/"
+    assert f'href="{route}?from=oxygen#details"' in overview
+    assert 'id="details"' in (output / "guide.html").read_text(encoding="utf-8")
+    report = json.loads((output / "preflight.json").read_text(encoding="utf-8"))
+    assert not any(page["shortfalls"] for page in report["pages"])
+    assert {item["type"] for item in report["pages"][0]["rebuild"]} == {"selectors"}
+
+
+def test_oxygen_native_html_code_is_reviewable_without_running_it():
+    from translation_bridge.parsers.oxygen6 import Oxygen6Parser
+
+    node = {"id": 2, "data": {"type": "OxygenElements\\HtmlCode", "properties": {
+        "content": {"content": {"html_code": "<script>/* source-only */</script>"}},
+    }}}
+    document = Oxygen6Parser().parse({"element": node})
+    markup = document.elements[0].settings["html"]
+    assert markup == "<pre>&lt;script&gt;/* source-only */&lt;/script&gt;</pre>"
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_avada_native_wxr_preserves_nested_content_and_routes(tmp_path, target):
+    from base64 import b64encode
+    from xml.sax.saxutils import escape
+
+    code = b64encode(b'[contact-form-7 id="42"]').decode()
+    content = (
+        '[fusion_builder_container id="intro"][fusion_builder_column type="1_2"]'
+        '[fusion_title size="1"]Avada landing page[/fusion_title]'
+        '[fusion_text]<p style="color: #fff">Keep <strong>rich</strong> text.'
+        ' <a href="/demo/guide/?channel=avada#faq">Guide</a></p>[/fusion_text]'
+        '[fusion_accordion][fusion_toggle title="FAQ"]<p>Readable answer.</p>'
+        '[/fusion_toggle][/fusion_accordion]'
+        '[fusion_checklist][fusion_li_item]<em>First item</em>[/fusion_li_item][/fusion_checklist]'
+        '[/fusion_builder_column][fusion_builder_column type="1_2"]'
+        '[fusion_images][fusion_image image_id="42" link="/demo/guide/" caption="Gallery caption" /][/fusion_images]'
+        f'[fusion_code]{code}[/fusion_code]'
+        '[/fusion_builder_column][/fusion_builder_container]'
+        '<p>Keep the copy after the Builder layout.</p>'
+    )
+    xml = tmp_path / "native-export.xml"
+
+    def item(source_id, post_type, slug, shortcode, extra=""):
+        return (
+            f"<item><title>{slug.title()}</title><link>https://source.example/demo/{slug}/</link>"
+            f"<wp:post_type>{post_type}</wp:post_type><wp:post_id>{source_id}</wp:post_id>"
+            f"<wp:post_name>{slug}</wp:post_name><content:encoded>{escape(shortcode)}</content:encoded>"
+            f"{extra}</item>"
+        )
+
+    xml.write_text(
+        '<rss xmlns:wp="http://wordpress.org/export/1.2/" '
+        'xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>'
+        '<wp:wxr_version>1.2</wp:wxr_version><wp:base_blog_url>https://source.example/demo</wp:base_blog_url>'
+        + item(10, "page", "", content)
+        + item(11, "page", "guide", '[fusion_title size="2" id="faq"]Guide to the site[/fusion_title]')
+        + item(12, "fusion_tb_section", "site-header", '[fusion_text]Navigation[/fusion_text]',
+               '<category domain="fusion_tb_category" nicename="header">Header</category>')
+        + item(42, "attachment", "avada-photo", "",
+               '<wp:attachment_url>https://source.example/media/avada.png</wp:attachment_url>'
+               '<wp:postmeta><wp:meta_key>_wp_attachment_image_alt</wp:meta_key>'
+               '<wp:meta_value>Avada test image</wp:meta_value></wp:postmeta>')
+        + "</channel></rss>",
+        encoding="utf-8",
+    )
+
+    output = tmp_path / "result"
+    result = run_site("avada", target, xml, output)
+    assert result.returncode == 0, result.stdout + result.stderr
+    manifest = json.loads((output / "site-manifest.json").read_text(encoding="utf-8"))
+    assert [item["output"] for item in manifest["pages"]] == [
+        "index.html", "guide.html", "templates/header/site-header.html",
+    ]
+    assert manifest["pages"][2]["placement"] == {"type": "header"}
+    markup = (output / "index.html").read_text(encoding="utf-8")
+    assert "Avada landing page</h1>" in markup
+    assert "Keep <strong>rich</strong> text." in markup
+    assert "color: #fff" not in markup
+    assert "<summary>FAQ</summary><div><p>Readable answer.</p></div>" in markup
+    assert "<ul><li><em>First item</em></li></ul>" in markup
+    assert 'alt="Avada test image"' in markup
+    assert "<figcaption>Gallery caption</figcaption>" in markup
+    assert "&#91;contact-form-7" in markup and "[contact-form-7 " not in markup
+    assert 'id="intro"' in markup
+    assert "Keep the copy after the Builder layout." in markup
+
+    link = "guide.html" if target == "bootstrap" else "/demo/guide/"
+    assert f'href="{link}?channel=avada#faq"' in markup
+    assert 'id="faq"' in (output / "guide.html").read_text(encoding="utf-8")
+    report = json.loads((output / "preflight.json").read_text(encoding="utf-8"))
+    assert not any(page["shortfalls"] for page in report["pages"])
+    assert {entry["type"] for entry in report["pages"][0]["rebuild"]} >= {
+        "fusion_accordion", "fusion_images", "contact-form-7",
+    }
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_native_thrive_archive_keeps_order_assets_and_lightbox(tmp_path, target):
+    import base64
+
+    asset_id = "a" * 32
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJ1sAAAAASUVORK5CYII="
+    )
+    image = f'<img src="{{{{img={asset_id}}}}}" alt="Thrive illustration">'
+    package = tmp_path / "tve-lp-sample.zip"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("lp.json", json.dumps({
+            "post_title": "Thrive archive", "tve_version": "3.9.3",
+            "tve_landing_page": "sample", "image_map": {asset_id: "sample.png"},
+            "sections": {"header": {"meta_input": {"tve_updated_post": "<h2>Saved header</h2>"}}},
+            "lightbox": {"7": {"post_title": "Download overlay"}},
+        }))
+        archive.writestr(
+            "lp.html",
+            '<div class="tcb-flex-row"><div class="tcb-flex-col">'
+            '<p>Start <strong>here</strong> and <a href="/guide/">read the guide</a>.</p>'
+            '<div class="tcb-button-block"><a href="#media">Go to media</a></div>'
+            '</div><div class="tcb-flex-col">'
+            f'<figure id="media">{image}<figcaption>Captured caption</figcaption></figure>'
+            '<form action="https://source.example/submit"><label>Email address</label>'
+            '<input placeholder="Enter email"></form><a href="javascript:void(0)">Share</a>'
+            '</div></div>Keep trailing copy.',
+        )
+        archive.writestr("lightboxes/7.html", f"<h3>Overlay title</h3><span>{image}</span>")
+        archive.writestr(f"images/{asset_id}.img_file", png)
+
+    output = tmp_path / "site"
+    result = run_site("thrive", target, package, output, "--dry-run")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not output.exists()
+    result = run_site("thrive-architect", target, package, output)
+    assert result.returncode == 0, result.stdout + result.stderr
+    manifest = json.loads((output / "site-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["source"]["version"] == "3.9.3"
+    assert manifest["source"]["format"] == "thrive-landing-page-archive"
+    assert manifest["pages"][0]["placement"] == {"type": "landing-page", "template": "sample"}
+    assert manifest["pages"][1]["placement"] == {"type": "lightbox", "original_id": "7"}
+    asset, = manifest["assets"]
+    assert (output / asset).read_bytes() == png
+    assert run_site("thrive", target, package, output).returncode == 0
+
+    home = (output / "index.html").read_text(encoding="utf-8")
+    lightbox = (output / manifest["pages"][1]["output"]).read_text(encoding="utf-8")
+    assert 'Start <strong>here</strong> and <a href="/guide/">read the guide</a>.' in home
+    assert "Saved header</h2>" in home
+    assert f'src="{asset}"' in home and 'alt="Thrive illustration"' in home
+    assert f'src="../../{asset}"' in lightbox
+    if target == "gutenberg":
+        assert "<!-- wp:image -->" in lightbox
+    assert "<figcaption>Captured caption</figcaption>" in home
+    assert "Keep trailing copy." in home
+    assert "Email address" in home and "Enter email" in home
+    assert "<form" not in home and "javascript:" not in home
+
+    report = json.loads((output / "preflight.json").read_text(encoding="utf-8"))
+    assert report["pages"][0]["shortfalls"] == {}
+    assert {item["type"] for item in report["pages"][0]["rebuild"]} == {"element-event", "lead-form"}
+
+
+def test_thrive_rejects_unsafe_archive_member(tmp_path):
+    package = tmp_path / "traversal.zip"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("../lp.json", "{}")
+    output = tmp_path / "site"
+    result = run_site("thrive", "bootstrap", package, output)
+    assert result.returncode == 1
+    assert "Invalid or duplicate Thrive ZIP member" in result.stderr
+    assert not output.exists()

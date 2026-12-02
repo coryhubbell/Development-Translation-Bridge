@@ -16,6 +16,7 @@ namespace DEVTB\TranslationBridge\Parsers;
 
 use DEVTB\TranslationBridge\Core\DEVTB_Parser_Interface;
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
+use DEVTB\TranslationBridge\Utils\DEVTB_Block_Markup;
 
 /**
  * Class DEVTB_Kadence_Parser
@@ -110,7 +111,7 @@ class DEVTB_Kadence_Parser implements DEVTB_Parser_Interface {
 	}
 
 	/**
-	 * Walk the block-comment delimited document into a flat block list.
+	 * Walk the block-comment delimited document into a block tree.
 	 *
 	 * Uses WP core `parse_blocks()` when available; falls back to a regex
 	 * scanner for unit tests that run outside WordPress.
@@ -122,63 +123,7 @@ class DEVTB_Kadence_Parser implements DEVTB_Parser_Interface {
 		if ( function_exists( 'parse_blocks' ) ) {
 			return parse_blocks( $content );
 		}
-		return $this->manual_parse_blocks( $content );
-	}
-
-	private function manual_parse_blocks( string $content ): array {
-		$blocks = [];
-		// Match either kadence/* or core/* block delimiters.
-		$pattern = '/<!--\s+wp:([a-z0-9\-\/]+)(?:\s+(\{[^}]*\}))?\s+(\/)?-->/';
-
-		preg_match_all( $pattern, $content, $matches, PREG_OFFSET_CAPTURE | PREG_SET_ORDER );
-
-		foreach ( $matches as $match ) {
-			$full_match      = $match[0][0];
-			$offset          = $match[0][1];
-			$block_name_raw  = $match[1][0];
-			$attrs_json      = isset( $match[2][0] ) ? $match[2][0] : '{}';
-			$is_self_closing = isset( $match[3][0] ) && $match[3][0] === '/';
-
-			// Canonical WP serialization drops the `core/` prefix for core
-			// blocks ("wp:paragraph" rather than "wp:core/paragraph"). Restore
-			// it so the type map matches.
-			$block_name = ( strpos( $block_name_raw, '/' ) === false )
-				? 'core/' . $block_name_raw
-				: $block_name_raw;
-
-			$attributes = json_decode( $attrs_json, true );
-			if ( json_last_error() !== JSON_ERROR_NONE ) {
-				$attributes = [];
-			}
-
-			$inner_html   = '';
-			$inner_blocks = [];
-
-			if ( ! $is_self_closing ) {
-				$closing_pattern = '/<!--\s+\/wp:' . preg_quote( $block_name_raw, '/' ) . '\s+-->/';
-				if ( preg_match( $closing_pattern, $content, $closing_match, PREG_OFFSET_CAPTURE, $offset ) ) {
-					$closing_offset = $closing_match[0][1];
-					$content_start  = $offset + strlen( $full_match );
-					$content_length = $closing_offset - $content_start;
-					$inner_html     = substr( $content, $content_start, $content_length );
-
-					if ( strpos( $inner_html, '<!-- wp:' ) !== false ) {
-						$inner_blocks = $this->manual_parse_blocks( $inner_html );
-						$inner_html   = preg_replace( '/<!--\s+wp:[^>]+-->/', '', $inner_html );
-						$inner_html   = preg_replace( '/<!--\s+\/wp:[^>]+-->/', '', $inner_html );
-					}
-				}
-			}
-
-			$blocks[] = [
-				'blockName'   => $block_name,
-				'attrs'       => $attributes,
-				'innerBlocks' => $inner_blocks,
-				'innerHTML'   => trim( (string) $inner_html ),
-			];
-		}
-
-		return $blocks;
+		return DEVTB_Block_Markup::parse( $content );
 	}
 
 	private function parse_block( array $block ): ?DEVTB_Component {
@@ -195,6 +140,22 @@ class DEVTB_Kadence_Parser implements DEVTB_Parser_Interface {
 		$content = $this->extract_text_content( $block_name, $inner_html );
 
 		$normalized_attrs = $this->normalize_attributes( $block_name, $attributes );
+		if ( $block_name === 'kadence/advancedbtn' && $inner_blocks !== [] ) {
+			$universal_type = 'container';
+			$content = '';
+		} elseif ( $universal_type === 'button' ) {
+			$content = is_string( $attributes['text'] ?? null ) ? $attributes['text'] : $content;
+			$link = $attributes['link'] ?? '';
+			if ( $link === '' && preg_match( '/\bhref="([^"]+)"/', $inner_html, $match ) ) {
+				$link = html_entity_decode( $match[1], ENT_QUOTES );
+			}
+			if ( is_string( $link ) && $link !== '' ) {
+				$normalized_attrs['url'] = $link;
+			}
+			if ( ( $attributes['target'] ?? '' ) === '_blank' ) {
+				$normalized_attrs['target'] = '_blank';
+			}
+		}
 
 		$component = new DEVTB_Component( [
 			'type'       => $universal_type,

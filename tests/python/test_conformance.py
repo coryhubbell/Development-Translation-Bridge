@@ -365,3 +365,18 @@ def test_divi_portability_rejects_invalid_export():
         DiviParser().parse('{"context":"et_theme_builder","data":{}}')
     with pytest.raises(ValueError, match="no layouts"):
         DiviParser().parse('{"context":"et_builder","data":[]}')
+
+
+@pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])
+def test_native_kadence_php_preserves_nested_buttons_once(target):
+    fixture = REPO_ROOT / "tests/fixtures/kadence/native-3.9.2.html"
+    php_source = php_prologue() + rf"""
+$translator = new DEVTB\TranslationBridge\Core\DEVTB_Translator();
+echo $translator->translate(file_get_contents('{fixture}'), 'kadence', '{target}');
+"""
+    output = strip_php_banner(run_php_harness(php_source, f"_kadence_{target}_harness.php"))
+    assert output.count("Native Kadence migration heading") == 1
+    assert output.count("Read the field guide") == 1
+    assert output.count("See the details") == 1
+    assert re.search(r'<a\b[^>]*href="/field-guide/"', output)
+    assert re.search(r'<a\b[^>]*href="/details/"', output)

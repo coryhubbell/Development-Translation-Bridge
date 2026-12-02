@@ -6,7 +6,7 @@
 #   - transform, transform-all, transform-site, analyze → Python engine
 #   - list-frameworks, validate → PHP engine (WordPress runtime utilities)
 #
-# Version: 5.2.0
+# Version: 5.3.0
 # =============================================================================
 
 set -e
@@ -22,7 +22,7 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # Version
-VERSION="5.2.0"
+VERSION="5.3.0"
 
 # Show version
 show_version() {
@@ -46,7 +46,7 @@ show_help() {
     echo "COMMANDS (Python engine - JSON-native, lossless):"
     echo "  transform <source> <target> <file>    Transform a file (100% metadata preserved)"
     echo "  transform-all <source> <file>         Transform to every other framework"
-    echo "  transform-site <source> <target> <dir> Transform all files in directory"
+    echo "  transform-site <source> <target> <path> Transform a template, export, or directory"
     echo "  analyze <framework> <file>            Analyze page builder content"
     echo ""
     echo "COMMANDS (PHP engine utilities):"

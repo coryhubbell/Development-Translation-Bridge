@@ -94,14 +94,14 @@ flowchart TD
 | `divi` | DIVI 4.27.0 | Shortcodes | `[et_pb_*]` |
 | `divi-5` | DIVI 5.0.0 | Block markup | `<!-- wp:divi/* -->` |
 | `oxygen` | Oxygen 4.8.3 | JSON | Legacy `ct_*` schema |
-| `oxygen-6` | Oxygen 6.0.0 | JSON tree | Breakdance-derived `EssentialElements\*` namespace |
+| `oxygen-6` | Oxygen 6 | JSON tree, WXR | Native `OxygenElements\\*` nodes |
 | `gutenberg` | WordPress 6.9.0 | Block markup | Canonical core blocks |
 | `bricks` | Bricks 2.3.5 | JSON | Flat element registry with `parent` ids |
 | `kadence` | Kadence Blocks 3.7.2 | Block markup | `kadence/*` blocks + `core/*` fallthrough |
-| `thrive` | Thrive Architect 10.8.10 | TCB HTML | `data-css` tokens + `tve_custom_style` |
+| `thrive` | Thrive Architect | TCB HTML, ZIP, WXR | Landing-page and content exports |
 | `wpbakery` | WPBakery 8.7.3 | Shortcodes | `[vc_*]` |
-| `beaver-builder` | Beaver Builder 2.10.2 | JSON | |
-| `avada` | Avada 7.15.3 | Shortcodes | `[fusion_*]` |
+| `beaver-builder` | Beaver Builder and Beaver Themer | JSON, WXR, `.dat` | |
+| `avada` | Avada Builder | Shortcodes, WXR | `[fusion_*]` |
 
 ### Schema verification status
 
@@ -117,16 +117,13 @@ against real evidence**:
 - **`divi-5`** — verified against the Divi 5 block-format docs: content lives
   in the top-level `content` attribute group with unicode-escaped HTML and
   the responsive `desktop.value` wrapper.
-- **`oxygen-6`** — node shape verified against a **real Breakdance element
-  export** (committed at `tests/fixtures/oxygen6/`): integer ids,
-  `data`-nested type/properties, `_parentId` back-references, and
-  `content.content` field grouping. Oxygen 6 shares ~80% of Breakdance's
-  codebase; if Oxygen 6 ships its own element namespace, the parser's
-  namespace-agnostic lookup already handles it and the emitter's prefix is a
-  single constant.
+- **`oxygen-6`** — the migration CLI was verified with native Oxygen 6.2.3
+  page metadata and WordPress WXR. It reads `tree_json_string` and restores
+  native headings, links, images, and nested markup. Earlier Breakdance-shaped
+  inputs remain supported.
 
-`tests/Unit/ProxySchemaVerificationTest.php` pins all of the above, including
-parsing the real export end-to-end.
+The PHP proxy tests cover the original fixtures. Python site conversion tests
+also cover the captured native Oxygen 6 page metadata.
 
 ---
 
@@ -183,7 +180,7 @@ make verify
 |---|---|
 | Convert one file to one framework | `./devtb transform <source> <target> <file>` |
 | Convert one file to **all 13 other frameworks** | `./devtb transform-all <source> <file>` |
-| Convert a whole directory or site export | `./devtb transform-site <source> <target> <dir>` |
+| Convert a template, directory, or site export | `./devtb transform-site <source> <target> <path>` |
 | Inspect content without converting | `./devtb analyze <framework> <file>` |
 | List the 14 framework keys | `./devtb list-frameworks` |
 | Check a file parses as a framework | `./devtb validate <framework> <file>` |
@@ -215,6 +212,65 @@ Use `divi` for Divi 4 and `divi-5` for Divi 5. Both accept native page and libra
 JSON exports as well as raw builder markup. A library export becomes one output
 document with its layouts in export order. Contact form labels and submit copy
 carry over as text for rebuilding the form on the destination.
+
+### Migrate native site exports
+
+Run these commands from the standalone Python CLI in the repository. The
+WordPress theme ZIP provides the Visual Interface and REST page translator.
+See the [v5.3.0 release notes](RELEASE_NOTES_V5.3.0.md) for source coverage.
+
+```bash
+./devtb transform-site bricks gutenberg export.bricks.zip -o bricks-blocks
+./devtb transform-site bricks bootstrap template.json -o bricks-html
+./devtb transform-site kadence gutenberg ./kadence-pages/ -o kadence-blocks
+./devtb transform-site wpbakery gutenberg wordpress-export.xml -o wpbakery-blocks
+./devtb transform-site beaver-builder gutenberg wordpress-export.xml -o beaver-blocks
+./devtb transform-site beaver-builder bootstrap templates-header.dat -o beaver-html
+./devtb transform-site oxygen-6 gutenberg wordpress-export.xml -o oxygen-blocks
+./devtb transform-site oxygen-6 bootstrap oxygen-page-meta.json -o oxygen-html
+./devtb transform-site avada gutenberg wordpress-export.xml -o avada-blocks
+./devtb transform-site avada bootstrap avada-layout.txt -o avada-html
+./devtb transform-site thrive gutenberg tve-lp-landing-page.zip -o thrive-blocks
+./devtb transform-site thrive bootstrap tve-content-page.zip -o thrive-html
+```
+
+Bricks accepts template JSON, multi-template ZIPs, and the global transfer ZIP.
+A download that wraps the transfer ZIP can supply a `routes.csv` file with
+`Template` and `Path` columns. Kadence accepts block HTML or WordPress pattern
+JSON as single files or in a directory.
+
+For WPBakery, use a WordPress WXR export or a saved shortcode page. Include
+the generated page CSS as WordPress post metadata or a matching `.css`
+file beside the shortcode file. A `wpbakery.css` file beside the input supplies
+shared CSS. The converter embeds supported design and visibility rules at
+their original viewport widths and lists unsupported CSS in preflight.
+
+For Beaver Builder and Beaver Themer, use a WordPress WXR export or native
+template `.dat` files, supplied individually or together in a directory.
+Nested layout content carries over, and Themer layouts are written under
+`templates/<type>/`. The manifest records exported placement rules. Preflight
+identifies fields, menus, conditions, and theme styling to recreate.
+
+Oxygen 6 accepts WordPress WXR, builder JSON trees, and raw page metadata.
+The manifest identifies templates and components. Preflight flags selectors,
+dynamic elements, and template assignments that need rebuilding.
+
+Avada accepts WordPress WXR and saved Builder shortcodes. The site adapter
+keeps nested content, internal links, attachment references, and Library
+templates. It uses static equivalents for interactive elements where possible
+and flags theme styling and plugin-dependent features in preflight.
+
+Thrive Architect accepts landing-page and regular-content ZIPs, unpacked
+exports, WordPress WXR, and saved TCB HTML. Bundled raster files are written
+under `assets/thrive/` and listed in the manifest. Serve them with the HTML
+site or upload them to WordPress and relink the Gutenberg blocks. Preflight
+flags source styling, Thrive actions, and form integrations for review.
+
+These routes emit `site-manifest.json` and `preflight.json` alongside Gutenberg
+block markup or standalone Bootstrap pages. The manifest maps each source
+document to its output. Preflight lists unresolved links, remote images,
+shared dependencies, and integrations that need rebuilding. Use `--dry-run`
+to see the report before writing files.
 
 ### From Python
 
@@ -253,7 +309,7 @@ The `devtb` CLI is a bash wrapper that routes commands to the Python engine
 COMMANDS (Python engine — JSON-native, lossless):
   transform <source> <target> <file>      Transform a file (100% metadata preserved)
   transform-all <source> <file>           Transform to every other framework
-  transform-site <source> <target> <dir>  Transform every file in a directory
+  transform-site <source> <target> <path> Transform a template, export, or directory
   analyze <framework> <file>              Inspect parsed content without converting
 
 COMMANDS (PHP engine utilities):
@@ -873,9 +929,8 @@ frameworks through a canonical responsive model.
 On Oxygen: classic Oxygen (4.x) support is fully hardened — real `ct_*`/`oxy_*`
 vocabulary, every storage shape (JSON tree, wrapper, flat list, shortcodes),
 full style passthrough with unit normalization, and responsive `media`
-round-tripping. The `oxygen-6` path intentionally tracks the verified
-Breakdance-derived schema (~80% shared codebase) rather than chasing
-Oxygen 6-specific deltas.
+round-tripping. The `oxygen-6` migration path reads native
+`OxygenElements` payloads and also accepts the earlier Breakdance fixtures.
 
 ### Next (4.7+)
 
