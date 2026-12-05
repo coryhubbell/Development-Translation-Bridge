@@ -8,7 +8,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage Claude_Integration
- * @version    5.6.1
+ * @version    5.6.2
  */
 
 class DEVTB_Claude_API {

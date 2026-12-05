@@ -9,6 +9,14 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 ## [Unreleased]
 
+## [5.6.2]
+
+### Fixed
+
+- Resolve Bricks component instances from embedded template definitions or
+  separate component records in Global Export ZIPs in Python and WordPress.
+- Report standalone Bricks global variables in preflight.
+
 ## [5.6.1]
 
 ### Fixed
@@ -646,7 +654,8 @@ Kadence + Thrive converters and CMS re-association. Full notes:
   DIVI, Elementor, Avada Fusion, and Bricks (20 translation pairs).
   Full notes: [RELEASE_NOTES_V3.0.0.md](RELEASE_NOTES_V3.0.0.md).
 
-[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.5.0...HEAD
+[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.2...HEAD
+[5.6.2]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.1...v5.6.2
 [5.5.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.4.0...v5.5.0
 [5.3.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.2.0...v5.3.0
 [5.2.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.1.1...v5.2.0

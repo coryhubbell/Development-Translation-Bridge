@@ -5,7 +5,7 @@ This module provides lossless JSON transformations for page builder content,
 preserving 100% of metadata while achieving significant performance improvements.
 """
 
-__version__ = "5.6.1"
+__version__ = "5.6.2"
 __author__ = "DevelopmentTranslation Bridge"
 
 from .transforms.core import TransformEngine, Zone, ZoneType
