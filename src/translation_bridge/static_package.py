@@ -31,6 +31,7 @@ _MEDIA_EXTENSIONS = {
     ".mp3", ".mp4", ".m4a", ".ogg", ".ogv", ".wav", ".webm", ".vtt",
     ".otf", ".ttf", ".woff", ".woff2",
 }
+_RASTER_IMAGE_EXTENSIONS = (".avif", ".gif", ".jpeg", ".jpg", ".png", ".webp")
 _SRCSET = re.compile(r"(data:[^\s]+|[^\s,]+)(?:\s+(\d+(?:\.\d+)?[whx]))?", re.I)
 _CSS_URL = re.compile(r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)""", re.I)
 _CSS_IMPORT = re.compile(r"@import\s+[^;{}]+;?", re.I)
@@ -167,11 +168,28 @@ class _Media:
         self.files_read = {}
         self.size = 0
 
-    def _copy(self, name):
-        if self.root is None or name is None or Path(name).suffix.lower() not in _MEDIA_EXTENSIONS:
+    def _mirror_file(self, name, extensions=_MEDIA_EXTENSIONS):
+        if self.root is None or name is None or PurePosixPath(name).suffix.lower() not in extensions:
             return None
-        path = (self.root / name).resolve()
-        if not path.is_relative_to(self.root) or path.suffix.lower() not in _MEDIA_EXTENSIONS or not path.is_file():
+        try:
+            path = (self.root / name).resolve(strict=True)
+        except (OSError, RuntimeError):
+            return None
+        if path.is_relative_to(self.root) and path.suffix.lower() in extensions and path.is_file():
+            return path
+        return None
+
+    def _extensionless_image_file(self, host_path):
+        if PurePosixPath(host_path).suffix:
+            return None
+        matches = [
+            path for extension in _RASTER_IMAGE_EXTENSIONS
+            if (path := self._mirror_file(host_path + extension, _RASTER_IMAGE_EXTENSIONS)) is not None
+        ]
+        return matches[0] if len(matches) == 1 else None
+
+    def _copy(self, path):
+        if path is None:
             return None
         if path not in self.files_read:
             if len(self.files_read) >= MAX_MEMBERS or self.size + path.stat().st_size > MAX_UNCOMPRESSED_BYTES:
@@ -183,7 +201,7 @@ class _Media:
             self.copied[key] = data
         return self.files_read[path]
 
-    def asset(self, value, page, output, checks, *, required=True):
+    def asset(self, value, page, output, checks, *, required=True, allow_extensionless_image=False):
         if not value or value.startswith("#") or value.lower().startswith("data:"):
             return value
         parsed = _split(value)
@@ -204,7 +222,18 @@ class _Media:
             # Prefer relative-to-source media and host-specific mirrors. A plain
             # path also works for an exported upload directory from one site.
             candidates = (host_path, contextual, name, relative)
-            embedded = next((key for candidate in candidates if (key := self._copy(candidate))), None)
+            mirror_file = next(
+                (path for candidate in candidates if (path := self._mirror_file(candidate)) is not None),
+                None,
+            )
+            # Some image services use suffixless URLs. Only infer a raster
+            # extension from a unique file in the source host's mirror.
+            if (
+                allow_extensionless_image and mirror_file is None
+                and parsed.netloc and host_path and not parsed.path.endswith("/")
+            ):
+                mirror_file = self._extensionless_image_file(host_path)
+            embedded = self._copy(mirror_file)
         if embedded is None:
             if required:
                 checks["unbundled_assets"].add(value)
@@ -224,8 +253,10 @@ class _OfflineHTML(HTMLParser):
             "missing_anchors": set(), "media": set(), "unbundled_assets": set(), "rebuild": set(),
         }
 
-    def asset(self, value):
-        return self.media.asset(value, self.page, self.output, self.checks)
+    def asset(self, value, *, allow_extensionless_image=False):
+        return self.media.asset(
+            value, self.page, self.output, self.checks, allow_extensionless_image=allow_extensionless_image,
+        )
 
     def css(self, data):
         def remove_import(match):
@@ -234,7 +265,7 @@ class _OfflineHTML(HTMLParser):
 
         def rewrite(match):
             url = next(part for part in match.groups() if part is not None).strip()
-            destination = self.asset(url)
+            destination = self.asset(url, allow_extensionless_image=True)
             if destination is None:
                 return "none"
             return f'url("{quote(destination, safe=":/?=&#%,;+@-._~")}")'
@@ -281,7 +312,10 @@ class _OfflineHTML(HTMLParser):
         elif tag in {"img", "video", "audio", "source", "track", "input", "image", "use"}:
             for attr in ("src", "poster", "href", "xlink:href"):
                 if attributes.get(attr):
-                    value = self.asset(attributes[attr])
+                    is_image = tag in {"img", "image"} or attr == "poster" or (
+                        tag == "input" and (attributes.get("type") or "").lower() == "image"
+                    )
+                    value = self.asset(attributes[attr], allow_extensionless_image=is_image)
                     if value is not None:
                         attributes[attr] = value
                     else:
@@ -290,7 +324,8 @@ class _OfflineHTML(HTMLParser):
                 values = []
                 for match in _SRCSET.finditer(attributes["srcset"]):
                     url, descriptor = match.groups()
-                    if destination := self.asset(url.rstrip(",") if url.lower().startswith("data:") else url):
+                    url = url.rstrip(",") if url.lower().startswith("data:") else url
+                    if destination := self.asset(url, allow_extensionless_image=True):
                         values.append(f"{destination} {descriptor}" if descriptor else destination)
                 if values:
                     attributes["srcset"] = ", ".join(values)

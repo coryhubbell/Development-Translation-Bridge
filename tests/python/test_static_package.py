@@ -88,3 +88,65 @@ def test_static_preview_and_media_paths_do_not_escape_source_directory(tmp_path)
     assert not output.exists()
     assert report["pages"][0]["offline"]["unbundled_assets"] == ["/alias.png", "/escape.png"]
     assert not any(Path(path).suffix == ".png" for path in report["static_package"]["assets"])
+
+
+def test_static_package_localizes_extensionless_remote_images_from_host_mirror(tmp_path):
+    source = "https://images.example/photos/portrait?width=900&quality=85#detail"
+    home = page("home", "/", "", f"""
+        <img src="{source}" alt="Portrait" srcset="{source} 1x">
+        <div style="background-image:url('{source}')"></div>
+    """)
+    mirror = tmp_path / "mirror"
+    host_folder = mirror / "images.example/photos"
+    host_folder.mkdir(parents=True)
+    (host_folder / "portrait.jpg").write_bytes(b"host-specific fixture")
+    (mirror / "photos").mkdir()
+    (mirror / "photos/portrait.jpg").write_bytes(b"another host's fixture")
+    site = SiteExport("bricks", "test", [home])
+    output = tmp_path / "site"
+
+    report = convert_site(site, "bootstrap", BootstrapConverter(), output,
+                          static_package=True, asset_dir=mirror)
+
+    checks = report["pages"][0]
+    asset, = checks["offline"]["media"]
+    assert asset.startswith("assets/media/") and asset.endswith(".jpg")
+    assert (output / asset).read_bytes() == b"host-specific fixture"
+    markup = (output / "index.html").read_text()
+    local_url = f"{asset}?width=900&amp;quality=85#detail"
+    assert f'src="{local_url}" alt="Portrait"' in markup
+    assert f'srcset="{local_url} 1x"' in markup
+    assert f'background-image:url(&quot;{local_url}&quot;)' in markup
+    assert checks["remote_images"] == checks["offline"]["unbundled_assets"] == []
+    assert checks["generated_counts"]["images"] == 1
+
+
+def test_static_package_leaves_unresolved_extensionless_remote_images_in_preflight(tmp_path):
+    image_names = ["ambiguous", "escape", "folder/", "missing", "unsupported", "wrong-host"]
+    urls = [f"https://images.example/photos/{name}" for name in image_names]
+    stylesheet = "https://images.example/photos/styles"
+    markup = "".join(f'<img src="{url}" alt="Demo">' for url in urls)
+    markup += f'<link rel="stylesheet" href="{stylesheet}">'
+    home = page("home", "/", "", markup)
+    mirror = tmp_path / "mirror"
+    host_folder = mirror / "images.example/photos"
+    host_folder.mkdir(parents=True)
+    (host_folder / "ambiguous.jpg").write_bytes(b"first fixture")
+    (host_folder / "ambiguous.png").write_bytes(b"second fixture")
+    (host_folder / "folder.jpg").write_bytes(b"not a file URL")
+    (host_folder / "unsupported.svg").write_bytes(b"not an implicit fallback")
+    (host_folder / "styles.jpg").write_bytes(b"not a stylesheet")
+    (mirror / "photos").mkdir()
+    (mirror / "photos/wrong-host.jpg").write_bytes(b"unscoped fixture")
+    outside = tmp_path / "outside.jpg"
+    outside.write_bytes(b"outside fixture")
+    (host_folder / "escape.jpg").symlink_to(outside)
+    site = SiteExport("bricks", "test", [home])
+
+    report = convert_site(site, "bootstrap", BootstrapConverter(), tmp_path / "site",
+                          static_package=True, asset_dir=mirror)
+
+    checks = report["pages"][0]
+    assert checks["remote_images"] == urls
+    assert checks["offline"]["unbundled_assets"] == sorted([*urls, stylesheet])
+    assert checks["offline"]["media"] == []

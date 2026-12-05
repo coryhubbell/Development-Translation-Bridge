@@ -91,7 +91,11 @@ use the source URL path, such as
 `media-mirror/wp-content/uploads/photo.jpg` for
 `https://old-site.example/wp-content/uploads/photo.jpg`. Use
 hostname-prefixed paths such as `media-mirror/old-site.example/wp-content/uploads/photo.jpg`
-if assets from different domains reuse the same path.
+if assets from different domains reuse the same path. If a remote image URL
+has no extension, the offline Bootstrap package can use a single raster
+image at its hostname-prefixed path with the local file's extension appended.
+For example, mirror `https://images.example/photos/banner` at
+`media-mirror/images.example/photos/banner.jpg`.
 
 ### Read the migration reports
 
