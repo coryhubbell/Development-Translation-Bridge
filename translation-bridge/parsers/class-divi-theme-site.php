@@ -43,11 +43,11 @@ final class DEVTB_Divi_Theme_Site {
 		$this->media = new DEVTB_Site_Media();
 		$this->values = DEVTB_Divi_Theme_Design::values( $export ) + DEVTB_Divi_Theme_Design::values( $companion );
 		$this->presets = DEVTB_Divi_Theme_Design::merge( Site::object( $companion['presets'] ?? null ), Site::object( $export['presets'] ?? null ) );
-		$components = Site::object( $export['components'] ?? null );
+		$components = [];
 		$issues = [];
 		foreach ( [ $companion, $export, ...array_values( $records ) ] as $source ) {
 			$source = Site::object( $source );
-			$components = array_replace( $components, Site::object( $source['components'] ?? null ) );
+			$components = array_replace( $components, self::component_records( $source['components'] ?? null ) );
 			foreach ( Site::object( $source['images'] ?? null ) as $url => $image ) {
 				$encoded = Site::object( $image )['encoded'] ?? '';
 				if ( ! is_string( $encoded ) || $encoded === '' ) {
@@ -59,9 +59,14 @@ final class DEVTB_Divi_Theme_Site {
 				}
 			}
 		}
-		$components = array_replace( $components, Site::object( $companion['components'] ?? null ) ?: Site::object( $companion['data'] ?? null ) );
+		$companion_components = Site::object( $companion['components'] ?? null ) ?: Site::object( $companion['data'] ?? null );
+		$components = array_replace( $components, self::component_records( $companion_components ) );
 		foreach ( $components as $id => $item ) {
 			$markup = self::layout_markup( $item, (string) $id );
+			$content = Site::object( $item )['content'] ?? null;
+			if ( $markup === '' && is_string( $content ) ) {
+				$markup = $content;
+			}
 			if ( $markup !== '' ) {
 				$this->library[$id] = self::blocks( $markup );
 			}
@@ -87,6 +92,14 @@ final class DEVTB_Divi_Theme_Site {
 			'pages' => $pages, 'dependencies' => $dependencies, 'issues' => $issues, 'assets' => $this->media->assets(),
 			'template_assignments' => $assignments, 'wordpress_templates' => (object) $wp,
 		];
+	}
+
+	private static function component_records( $value ): array {
+		$records = Site::object( $value );
+		if ( array_key_exists( 'items', $records ) && array_key_exists( 'order', $records ) ) {
+			return Site::object( $records['items'] );
+		}
+		return $records;
 	}
 
 	private static function layout_markup( $record, string $id ): string {

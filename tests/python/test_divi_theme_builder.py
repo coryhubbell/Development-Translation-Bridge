@@ -5,6 +5,8 @@ from pathlib import Path
 import sys
 from zipfile import ZipFile
 
+import pytest
+
 from translation_bridge.cli import main
 from translation_bridge.parsers.divi_theme_builder import load_divi_theme_builder
 
@@ -77,3 +79,42 @@ def test_divi_unavailable_component_keeps_snapshot_and_reports_cycles(tmp_path):
     page, = site.pages
     assert [element.settings["title"] for element in page.document.elements] == ["Default", "Inline fallback"]
     assert {item["id"] for item in page.rebuild if item["type"] == "divi-component"} == {"90", "99"}
+
+
+@pytest.mark.parametrize("library_source", ["companion", "embedded"])
+@pytest.mark.parametrize(
+    ("target", "option"), [("bootstrap", "--static-package"), ("gutenberg", "--wordpress-package")]
+)
+def test_divi_native_component_expansion(tmp_path, monkeypatch, library_source, target, option):
+    fixtures = Path(__file__).resolve().parents[1] / "fixtures" / "divi"
+    source = fixtures / "site-native-theme-builder.json"
+    companion = fixtures / "site-native-components.json"
+    component_args = ["--divi-components", str(companion)]
+    if library_source == "embedded":
+        theme = json.loads(source.read_text())
+        theme["layouts"]["403871"]["components"] = json.loads(companion.read_text())["components"]
+        source = tmp_path / "embedded.json"
+        source.write_text(json.dumps(theme))
+        component_args = []
+
+    output = tmp_path / "converted"
+    monkeypatch.setattr(
+        sys, "argv",
+        ["devtb", "transform-site", "divi-5", target, str(source), option, "-o", str(output),
+         *component_args],
+    )
+    assert main() == 0
+
+    report = json.loads((output / "preflight.json").read_text())
+    assert report["source"]["version"] == "5.19.0"
+    assignment, = report["template_assignments"]
+    assert assignment["resolved_layouts"] == {"body": "403871"}
+    design = next(entry for entry in report["dependencies"] if entry["type"] == "divi-layout-design"
+                  and entry["id"] == "403871")
+    assert design["components"] == {"403872": 1}
+    preview = next(page for page in report["pages"] if page["id"] == "template-1")
+    assert [(item["type"], item["id"]) for item in preview["rebuild"]
+            if item["type"].startswith("divi-component")] == [("divi-component-overrides", "403872")]
+    html = (output / "templates/404-page.html").read_text()
+    assert "Synthetic shared title" in html
+    assert "Synthetic instance override" not in html

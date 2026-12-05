@@ -50,17 +50,32 @@ def _layout_markup(record, identifier):
     return _layout_markup(obj(data.get("data"))[identifier], identifier) if identifier in obj(data.get("data")) else data.get("post_content", "")
 
 
+def _component_records(value):
+    records = obj(value)
+    if "items" in records and "order" in records:
+        return obj(records["items"])
+    return records
+
+
 def _component_sources(export, additional):
-    components = dict(obj(export.get("components")))
+    components = dict(_component_records(export.get("components")))
     for layout in obj(export.get("layouts")).values():
-        components.update(obj(obj(layout).get("components")))
+        components.update(_component_records(obj(layout).get("components")))
     if additional:
-        records = additional.get("components") or additional.get("data")
-        if not isinstance(records, dict) or not records:
+        records = _component_records(additional.get("components") or additional.get("data"))
+        if not records:
             raise ValueError("The Divi component export contains no component records")
         components.update(records)
-    return {str(key): parse_block_markup(markup) for key, item in components.items()
-            if isinstance(markup := _layout_markup(item, str(key)), str) and markup}
+
+    library = {}
+    for key, item in components.items():
+        identifier = str(key)
+        markup = _layout_markup(item, identifier)
+        if not isinstance(markup, str) or not markup:
+            markup = obj(item).get("content")
+        if isinstance(markup, str) and markup:
+            library[identifier] = parse_block_markup(markup)
+    return library
 
 
 def _expand_components(blocks, library, usage, rebuild, active=(), slots=None, budget=None):

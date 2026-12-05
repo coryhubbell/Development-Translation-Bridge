@@ -294,6 +294,33 @@ XML;
 		$this->assertSame( [ '90' => 1, '91' => 1 ], (array) $site['manifest']['dependencies'][1]['components'] );
 	}
 
+	#[DataProvider( 'targets' )]
+	public function testDiviThemeBuilderExpandsNativeCompanionAndEmbeddedComponents( string $target ): void {
+		$theme = self::fixture( 'divi/site-native-theme-builder.json' );
+		$companion = self::fixture( 'divi/site-native-components.json' );
+		$embedded = json_decode( $theme, true, 512, JSON_THROW_ON_ERROR );
+		$embedded['layouts']['403871']['components'] = json_decode( $companion, true, 512, JSON_THROW_ON_ERROR )['components'];
+		foreach ( [
+			[ $theme, [ 'divi_components' => $companion ] ],
+			[ json_encode( $embedded, JSON_THROW_ON_ERROR ), [] ],
+		] as [ $input, $options ] ) {
+			$translator = new DEVTB_Translator();
+			$output = $translator->translate( $input, 'divi-5', $target, $options );
+			$this->assertIsString( $output );
+			$this->assertStringContainsString( 'Synthetic shared title', $output );
+			$this->assertStringNotContainsString( 'Synthetic instance override', $output );
+			$site = $translator->get_stats()['site'];
+			$manifest = $site['manifest'];
+			$this->assertSame( '5.19.0', $manifest['source']['version'] );
+			$this->assertSame( [ 'body' => '403871' ], $manifest['template_assignments'][0]['resolved_layouts'] );
+			$this->assertSame( [ '403872' => 1 ], (array) $manifest['dependencies'][0]['components'] );
+			$pages = array_column( $site['preflight']['pages'], null, 'id' );
+			$findings = $pages['template-1']['rebuild'];
+			$this->assertSame( [ 'divi-component-overrides' ], array_column( $findings, 'type' ) );
+			$this->assertSame( [ '403872' ], array_column( $findings, 'id' ) );
+		}
+	}
+
 	public function testElementorRejectsInvalidZipAndLocalizesBundledRaster(): void {
 		if ( ! class_exists( ZipArchive::class ) ) {
 			$this->markTestSkipped( 'The Elementor ZIP route requires PHP ZIP.' );

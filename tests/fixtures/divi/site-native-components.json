@@ -1,0 +1,13 @@
+{
+  "context": "et_builder",
+  "data": [],
+  "components": {
+    "items": {
+      "403872": {
+        "id": 403872,
+        "content": "<!-- wp:divi/placeholder --><!-- wp:divi/heading {\"title\":{\"innerContent\":{\"desktop\":{\"value\":\"Synthetic shared title\"}}},\"builderVersion\":\"5.19.0\",\"localAttrsMap\":[{\"attrName\":\"title.innerContent\"}]} /--><!-- /wp:divi/placeholder -->"
+      }
+    },
+    "order": []
+  }
+}

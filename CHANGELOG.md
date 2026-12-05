@@ -9,6 +9,15 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 ## [Unreleased]
 
+## [5.6.1]
+
+### Fixed
+
+- Resolve reusable Divi 5 components from native Components Manager exports
+  and embedded Theme Builder libraries in the CLI and WordPress runtime.
+- Report per-instance attribute overrides for manual review when the preview
+  uses the shared component value.
+
 ## [5.6.0]
 
 ### Added

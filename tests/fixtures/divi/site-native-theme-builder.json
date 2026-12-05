@@ -1,0 +1,26 @@
+{
+  "context": "et_theme_builder",
+  "templates": [
+    {
+      "title": "404 Page",
+      "enabled": true,
+      "use_on": [
+        "404"
+      ],
+      "layouts": {
+        "body": {
+          "id": 403871,
+          "enabled": true
+        }
+      }
+    }
+  ],
+  "layouts": {
+    "403871": {
+      "post_type": "et_body_layout",
+      "data": {
+        "403871": "<!-- wp:divi/global-layout {\"globalModule\":\"403872\",\"blockName\":\"divi/heading\",\"builderVersion\":\"5.19.0\",\"localAttrs\":{\"title\":{\"innerContent\":{\"desktop\":{\"value\":\"Synthetic instance override\"}}},\"builderVersion\":\"5.19.0\"},\"localAttrOverridePaths\":[\"title.innerContent.desktop.value\"]} /-->"
+      }
+    }
+  }
+}
