@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 from .bricks import BricksParser
+from .bricks_components import component_records, expand_components
 from .export_archive import checked_members
 from ..site_migration import ContentInventory, SiteExport, SitePage, slugify
 
@@ -89,7 +90,7 @@ def _inventory(elements: list[dict]) -> tuple[dict, list]:
     return counts, rebuild
 
 
-def _page(data: dict | list, member: str, routes: dict[str, str], item=None) -> SitePage:
+def _page(data: dict | list, member: str, routes: dict[str, str], item=None, components=None) -> SitePage:
     parser = BricksParser(portable=True)
     item = item or {}
     metadata = data if isinstance(data, dict) else {}
@@ -100,14 +101,17 @@ def _page(data: dict | list, member: str, routes: dict[str, str], item=None) -> 
     elements = parser.extract_element_list(data)
     if not elements:
         raise ValueError(f"No Bricks template elements found in {member}")
+    library = {**(components or {}), **component_records(metadata.get("components"))}
+    elements, component_findings = expand_components(elements, library)
     counts, rebuild = _inventory(elements)
+    rebuild.extend(component_findings)
     if kind in {"header", "footer", "error"}:
         rebuild.append({"type": kind, "reason": "Assign the converted template on the destination"})
     return SitePage(
         id=str(metadata.get("id") or item.get("id") or name),
         title=title, kind=kind, member=member, route=route,
         source_url=str(metadata.get("permalink") or ""),
-        document=parser.parse(data), source_counts=counts, rebuild=rebuild,
+        document=parser.parse(elements), source_counts=counts, rebuild=rebuild,
     )
 
 
@@ -155,17 +159,27 @@ def _read_archive(archive: ZipFile, routes: dict[str, str] | None = None) -> Sit
         kind: {str(item.get("id")) for item in group.get("items", []) if isinstance(item, dict)}
         for kind, group in types.items()
     }
+    components = {}
+    component_members = {
+        item.get("path") for item in types.get("components", {}).get("items", [])
+        if isinstance(item.get("path"), str) and item["path"] in names
+    }
+    for member in sorted(component_members):
+        components.update(component_records(_json(archive, member).get("components")))
     pages = []
     for item in template_items:
         member = item.get("path")
         if not isinstance(member, str) or member not in names:
             raise ValueError(f"Missing Bricks template ZIP member: {member}")
-        page = _page(_json(archive, member), member, routes or {}, item)
+        data = _json(archive, member)
+        page = _page(data, member, routes or {}, item, components)
+        available_components = components.keys() | component_records(data.get("components")).keys()
         for kind, required in (item.get("requires") or {}).items():
+            available = available_components if kind == "components" else known_ids.get(kind, set())
             missing = [
                 str(ref["id"]) for ref in required
                 if isinstance(ref, dict) and ref.get("id") is not None
-                and str(ref["id"]) not in known_ids.get(kind, set())
+                and str(ref["id"]) not in available
             ]
             if missing:
                 issues.append({"page": page.id, "type": kind, "missing": missing})
@@ -202,6 +216,10 @@ def load_bricks_site(path: Path) -> SiteExport:
         if isinstance(data, dict):
             for kind in ("global_classes", "global_variables", "components"):
                 values = data.get(kind)
+                if kind == "global_variables":
+                    native_variables = data.get("globalVariables")
+                    if isinstance(native_variables, (list, dict)) and native_variables:
+                        values = native_variables
                 if isinstance(values, (list, dict)) and values:
                     dependencies.append({
                         "type": kind, "count": len(values), "files": [path.name],

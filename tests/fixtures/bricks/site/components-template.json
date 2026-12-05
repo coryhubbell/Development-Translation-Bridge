@@ -1,0 +1,30 @@
+{
+  "id": 101,
+  "name": "notice",
+  "title": "Reusable notice",
+  "type": "section",
+  "content": [
+    { "id": "first", "name": "block", "cid": "notice", "parent": 0, "children": [], "settings": [] },
+    { "id": "second", "name": "block", "cid": "notice", "parent": 0, "children": [], "properties": { "title": "Instance title" } }
+  ],
+  "components": [
+    {
+      "id": "notice",
+      "elements": [
+        { "id": "notice", "name": "block", "parent": 0, "children": ["title", "badge-instance"] },
+        { "id": "title", "name": "heading", "parent": "notice", "children": [], "settings": { "text": "Shared notice heading" } },
+        { "id": "badge-instance", "name": "heading", "cid": "badge", "parent": "notice", "children": [], "settings": [] },
+        { "id": "detached", "name": "heading", "parent": 0, "children": [], "settings": { "text": "Detached definition heading" } }
+      ]
+    },
+    {
+      "id": "badge",
+      "elements": [
+        { "id": "badge", "name": "heading", "parent": 0, "children": [], "settings": { "text": "Nested badge heading" } }
+      ]
+    }
+  ],
+  "globalVariables": [
+    { "id": "width", "name": "probe-width", "value": "320px" }
+  ]
+}

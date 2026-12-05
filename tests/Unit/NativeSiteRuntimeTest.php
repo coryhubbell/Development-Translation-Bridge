@@ -217,6 +217,62 @@ XML;
 	}
 
 	#[DataProvider( 'targets' )]
+	public function testBricksResolvesEmbeddedAndArchiveComponentTrees( string $target ): void {
+		$json = self::fixture( 'bricks/site/components-template.json' );
+		$template = json_decode( $json, true, 128, JSON_THROW_ON_ERROR );
+		$definitions = $template['components'];
+		$refs = array_map( static fn( $definition ) => [ 'id' => $definition['id'] ], $definitions );
+		$template_path = 'structure/templates/notice.json';
+		$component_path = 'structure/components/notices.json';
+		$manifest = [
+			'schema' => 'bricks/unified-global-transfer', 'version' => 1, 'site' => [ 'bricksVersion' => '2.4.6' ],
+			'types' => [ 'templates' => [ 'items' => [ [ 'path' => $template_path, 'requires' => [ 'components' => $refs ] ] ] ] ],
+		];
+		$embedded_zip = $this->archive( [ 'manifest.json' => wp_json_encode( $manifest ), $template_path => $json ] );
+		unset( $template['components'] );
+		$manifest['types']['components'] = [ 'items' => array_map( static fn( $ref ) => $ref + [ 'path' => $component_path ], $refs ) ];
+		$library_zip = $this->archive( [
+			'manifest.json' => wp_json_encode( $manifest ),
+			$template_path => wp_json_encode( $template ),
+			$component_path => wp_json_encode( [ 'components' => $definitions ] ),
+		] );
+		foreach ( [ 'json' => $json, 'embedded' => $embedded_zip, 'library' => $library_zip ] as $mode => $source ) {
+			$translator = new DEVTB_Translator();
+			$output = $translator->translate( $source, 'bricks', $target );
+			$this->assertIsString( $output );
+			$this->assertSame( 2, substr_count( $output, 'Shared notice heading' ) );
+			$this->assertSame( 2, substr_count( $output, 'Nested badge heading' ) );
+			$this->assertStringNotContainsString( 'Detached definition heading', $output );
+			$this->assertStringNotContainsString( 'Instance title', $output );
+			$preflight = $translator->get_stats()['site']['preflight'];
+			$page = $preflight['pages'][0];
+			$this->assertSame( 4, $page['source_counts']['headings'] );
+			$this->assertSame( 4, $page['generated_counts']['headings'] );
+			$this->assertSame( [ 'second' ], array_column( $page['rebuild'], 'element' ) );
+			$this->assertSame( [ 'bricks-component-overrides' ], array_column( $page['rebuild'], 'type' ) );
+			$this->assertSame( [], array_column( $preflight['issues'], 'missing' ) );
+			if ( $mode === 'json' ) {
+				$this->assertSame( [ 'global_variables' => 1, 'components' => 2 ], array_column( $preflight['dependencies'], 'count', 'type' ) );
+			}
+		}
+	}
+
+	public function testBricksReportsMissingAndCyclicComponentsAndLegacyVariableData(): void {
+		$source = json_decode( self::fixture( 'bricks/site/components-template.json' ), true, 128, JSON_THROW_ON_ERROR );
+		$source['global_variables'] = $source['globalVariables'];
+		unset( $source['globalVariables'] );
+		$source['content'][1]['cid'] = 'unavailable';
+		$source['components'][1]['elements'][0]['cid'] = 'notice';
+		$translator = new DEVTB_Translator();
+		$this->assertIsString( $translator->translate( wp_json_encode( $source ), 'bricks', 'bootstrap' ) );
+		$preflight = $translator->get_stats()['site']['preflight'];
+		$this->assertSame( 1, array_column( $preflight['dependencies'], 'count', 'type' )['global_variables'] );
+		$findings = array_column( $preflight['pages'][0]['rebuild'], 'reason', 'element' );
+		$this->assertStringContainsString( 'cyclic', $findings['first--badge-instance'] );
+		$this->assertStringContainsString( 'Supply', $findings['second'] );
+	}
+
+	#[DataProvider( 'targets' )]
 	public function testKadenceBlocksPatternsAndArchiveKeepNestedButtons( string $target ): void {
 		$native = self::fixture( 'kadence/native-3.9.2.html' );
 		$pattern = wp_json_encode( [ '__file' => 'wp_block', 'title' => 'Field Guide', 'content' => $native ] );

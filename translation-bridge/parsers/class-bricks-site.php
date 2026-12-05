@@ -29,6 +29,10 @@ final class DEVTB_Bricks_Site {
 	];
 	private int $budget = 30000;
 	private DEVTB_Bricks_Parser $parser;
+	private array $component_trees = [];
+	private array $active_components = [];
+	private array $counts = [];
+	private array $rebuild = [];
 
 	public function __construct() {
 		$this->parser = new DEVTB_Bricks_Parser();
@@ -47,6 +51,9 @@ final class DEVTB_Bricks_Site {
 		$dependencies = [];
 		foreach ( [ 'global_classes', 'global_variables', 'components' ] as $kind ) {
 			$values = Site::object( $data[$kind] ?? null );
+			if ( $kind === 'global_variables' ) {
+				$values = Site::object( $data['globalVariables'] ?? null ) ?: $values;
+			}
 			if ( $values ) {
 				$dependencies[] = self::dependency( $kind, count( $values ), [ $member ] );
 			}
@@ -112,18 +119,31 @@ final class DEVTB_Bricks_Site {
 		if ( $routes === null && $archive->has( 'routes.csv' ) ) {
 			$routes = $this->routes( $archive->text( 'routes.csv' ) );
 		}
+		$components = [];
+		$component_paths = array_unique( array_filter(
+			array_column( $types['components']['items'] ?? [], 'path' ), 'is_string'
+		) );
+		sort( $component_paths, SORT_STRING );
+		foreach ( $component_paths as $path ) {
+			if ( $archive->has( $path ) ) {
+				$components = array_replace( $components, self::component_records( $archive->json( $path )['components'] ?? null ) );
+			}
+		}
 		$pages = [];
 		foreach ( $templates as $item ) {
 			$member = Site::text( $item['path'] ?? '' );
 			if ( ! $archive->has( $member ) ) {
 				throw new \InvalidArgumentException( 'The Bricks manifest references a missing template.' );
 			}
-			$page = $this->page( $archive->json( $member ), $member, $routes ?? [], $item );
+			$data = $archive->json( $member );
+			$library = array_replace( $components, self::component_records( $data['components'] ?? null ) );
+			$page = $this->page( $data, $member, $routes ?? [], $item, $library );
 			foreach ( Site::object( $item['requires'] ?? null ) as $kind => $refs ) {
 				$missing = [];
+				$available = $kind === 'components' ? $library : ( $known[$kind] ?? [] );
 				foreach ( Site::object( $refs ) as $ref ) {
 					$id = Site::text( $ref['id'] ?? '' );
-					if ( $id !== '' && ! isset( $known[$kind][$id] ) ) {
+					if ( $id !== '' && ! isset( $available[$id] ) ) {
 						$missing[$id] = true;
 					}
 				}
@@ -143,6 +163,31 @@ final class DEVTB_Bricks_Site {
 	private static function dependency( string $type, int $count, array $files ): array {
 		return [ 'type' => $type, 'count' => $count, 'files' => $files, 'status' => 'review',
 			'reason' => 'Review shared Bricks data on the destination.' ];
+	}
+
+	private static function component_records( $value ): array {
+		$records = [];
+		foreach ( Site::object( $value ) as $definition ) {
+			if ( ! is_array( $definition ) ) {
+				continue;
+			}
+			$id = Site::text( $definition['id'] ?? '' );
+			$elements = $definition['elements'] ?? null;
+			if ( $id === '' || ! is_array( $elements ) || ! array_is_list( $elements ) ) {
+				continue;
+			}
+			$index = [];
+			foreach ( $elements as $element ) {
+				$element_id = is_array( $element ) ? Site::text( $element['id'] ?? '' ) : '';
+				if ( $element_id !== '' ) {
+					$index[$element_id] = $element;
+				}
+			}
+			if ( isset( $index[$id] ) ) {
+				$records[$id] = $index;
+			}
+		}
+		return $records;
 	}
 
 	private function routes( string $csv ): array {
@@ -187,7 +232,7 @@ final class DEVTB_Bricks_Site {
 		$issues[] = [ 'type' => 'inferred_routes', 'reason' => 'Routes inferred from exported template names.' ];
 	}
 
-	private function page( array $data, string $member, array $routes, array $item = [] ): array {
+	private function page( array $data, string $member, array $routes, array $item = [], ?array $library = null ): array {
 		$title = Site::text( $data['title'] ?? '' ) ?: ( Site::text( $item['label'] ?? '' ) ?: pathinfo( $member, PATHINFO_FILENAME ) );
 		$name = Site::slug( Site::text( $data['name'] ?? '' ) ?: $title ) ?: 'page';
 		$kind = Site::text( $data['type'] ?? $item['category'] ?? $data['templateType'] ?? 'content' );
@@ -197,8 +242,10 @@ final class DEVTB_Bricks_Site {
 		if ( ! $elements ) {
 			throw new \InvalidArgumentException( 'No Bricks template elements were found.' );
 		}
-		$index = $components = $rebuild = [];
-		$counts = [ 'headings' => 0, 'links' => 0, 'images' => 0, 'elements' => 0 ];
+		$this->component_trees = $library ?? self::component_records( $data['components'] ?? null );
+		$this->rebuild = [];
+		$this->counts = [ 'headings' => 0, 'links' => 0, 'images' => 0, 'elements' => 0 ];
+		$index = $components = [];
 		foreach ( $elements as $element ) {
 			if ( is_array( $element ) ) {
 				$key = Site::text( $element['id'] ?? '' );
@@ -208,7 +255,6 @@ final class DEVTB_Bricks_Site {
 				if ( $key !== '' ) {
 					$index[$key] = $element;
 				}
-				$this->inventory( $element, $counts, $rebuild );
 			}
 		}
 		$visited = [];
@@ -221,7 +267,7 @@ final class DEVTB_Bricks_Site {
 			throw new \InvalidArgumentException( 'The Bricks template contains elements without a reachable parent.' );
 		}
 		if ( in_array( $kind, [ 'header', 'footer', 'error' ], true ) ) {
-			$rebuild[] = [ 'type' => $kind, 'reason' => 'Assign the converted template on the destination.' ];
+			$this->rebuild[] = [ 'type' => $kind, 'reason' => 'Assign the converted template on the destination.' ];
 		}
 		$media = new DEVTB_Site_Media();
 		foreach ( $components as $component ) {
@@ -229,19 +275,19 @@ final class DEVTB_Bricks_Site {
 		}
 		return Site::document( $id, $title, $kind, $member, $route, [
 			'source_url' => Markup::url( $data['permalink'] ?? '' ), 'components' => $components,
-			'source_counts' => $counts, 'rebuild' => $rebuild,
+			'source_counts' => $this->counts, 'rebuild' => $this->rebuild,
 		] );
 	}
 
-	private function inventory( array $element, array &$counts, array &$rebuild ): void {
+	private function inventory( array $element, string $id ): void {
 		$name = Site::text( $element['name'] ?? '' );
 		$settings = Site::object( $element['settings'] ?? null );
-		++$counts['elements'];
-		$counts['headings'] += (int) ( $name === 'heading' );
-		$counts['links'] += (int) ! empty( $settings['link']['url'] );
-		$counts['images'] += (int) ! empty( $settings['image']['url'] );
+		++$this->counts['elements'];
+		$this->counts['headings'] += (int) ( $name === 'heading' );
+		$this->counts['links'] += (int) ! empty( $settings['link']['url'] );
+		$this->counts['images'] += (int) ! empty( $settings['image']['url'] );
 		foreach ( Site::inventory( Site::text( $settings['text'] ?? $settings['content'] ?? '' ) )['counts'] as $kind => $count ) {
-			$counts[$kind] += $count;
+			$this->counts[$kind] += $count;
 		}
 		$reasons = isset( self::REBUILD[$name] ) ? [ self::REBUILD[$name] ] : [];
 		if ( ! empty( $settings['hasLoop'] ) || ! empty( $settings['query'] ) ) {
@@ -254,22 +300,22 @@ final class DEVTB_Bricks_Site {
 			$reasons[] = 'Resolve the Bricks component instance and properties.';
 		}
 		foreach ( $reasons as $reason ) {
-			$rebuild[] = [ 'type' => $name ?: 'component', 'element' => Site::text( $element['id'] ?? '' ), 'reason' => $reason ];
-		}
-		foreach ( Site::object( $element['children'] ?? null ) as $child ) {
-			if ( is_array( $child ) ) {
-				$this->inventory( $child, $counts, $rebuild );
-			}
+			$this->rebuild[] = [ 'type' => $name ?: 'component', 'element' => $id, 'reason' => $reason ];
 		}
 	}
 
-	private function node( array $element, array $index, array &$visited, int $depth = 0 ): DEVTB_Component {
+	private function node( array $element, array $index, array &$visited, int $depth = 0, string $prefix = '', string $instance = '' ): DEVTB_Component {
 		$id = Site::text( $element['id'] ?? '' );
 		if ( $depth > 100 || --$this->budget < 0 || ( $id !== '' && isset( $visited[$id] ) ) ) {
 			throw new \InvalidArgumentException( 'The Bricks element tree contains a repeated reference or exceeds the supported size.' );
 		}
 		if ( $id !== '' ) {
 			$visited[$id] = true;
+		}
+		$element_id = $instance ?: ( $id !== '' ? $prefix . $id : '' );
+		$component_id = Site::text( $element['cid'] ?? '' );
+		if ( $component_id === '' ) {
+			$this->inventory( $element, $element_id );
 		}
 		$name = Site::text( $element['name'] ?? '' );
 		$settings = Site::object( $element['settings'] ?? null );
@@ -279,7 +325,17 @@ final class DEVTB_Bricks_Site {
 			if ( ! is_array( $child ) ) {
 				throw new \InvalidArgumentException( 'The Bricks element tree references a missing child.' );
 			}
-			$children[] = $this->node( $child, $index, $visited, $depth + 1 );
+			$children[] = $this->node( $child, $index, $visited, $depth + 1, $prefix );
+		}
+		if ( $component_id !== '' ) {
+			$resolved = $this->component( $component_id, $element_id, $element, $children, $depth );
+			if ( $resolved !== null ) {
+				return $resolved;
+			}
+			if ( ! $settings ) {
+				$element['name'] = $name = 'block';
+			}
+			$this->inventory( $element, $element_id );
 		}
 
 		$text = Site::text( $settings['text'] ?? $settings['content'] ?? '' );
@@ -325,6 +381,30 @@ final class DEVTB_Bricks_Site {
 		}
 		$component->children = $children;
 		return $component;
+	}
+
+	private function component( string $id, string $instance, array $element, array $children, int $depth ): ?DEVTB_Component {
+		$index = $this->component_trees[$id] ?? [];
+		if ( isset( $this->active_components[$id] ) || count( $this->active_components ) >= 32 || ! isset( $index[$id] ) ) {
+			$reason = isset( $index[$id] ) ? 'Review the cyclic or deeply nested Bricks component reference.' : 'Supply the Bricks component definition.';
+			$this->rebuild[] = [ 'type' => 'bricks-component', 'element' => $instance, 'reason' => $reason ];
+			return null;
+		}
+		if ( $children || array_filter( array_intersect_key( $element,
+			array_flip( [ 'settings', 'properties', 'propValues', 'variant', 'slots', 'conditions' ] ) )
+		) ) {
+			$this->rebuild[] = [ 'type' => 'bricks-component-overrides', 'element' => $instance,
+				'reason' => 'Review Bricks component instance values and slot placement.' ];
+		}
+		// Only the definition node with the component ID and its descendants are rendered.
+		$visited = [];
+		$this->active_components[$id] = true;
+		try {
+			$root = $this->node( $index[$id], $index, $visited, $depth + 1, $instance . '--', $instance );
+		} finally {
+			unset( $this->active_components[$id] );
+		}
+		return $children ? new DEVTB_Component( [ 'type' => 'container', 'children' => [ $root, ...$children ] ] ) : $root;
 	}
 
 	private function form( array $settings ): string {
