@@ -7,7 +7,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage Core
- * @version    5.6.6
+ * @version    5.6.7
  */
 
 /**
@@ -23,7 +23,7 @@ class DEVTB_Config {
 	/**
 	 * Plugin version
 	 */
-	public const VERSION = '5.6.6';
+	public const VERSION = '5.6.7';
 
 	/**
 	 * API namespace

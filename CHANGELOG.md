@@ -9,6 +9,19 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 ## [Unreleased]
 
+## [5.6.7]
+
+### Added
+
+- Accept a native Oxygen 6 site settings JSON companion for page JSON and
+  WordPress WXR in the standalone converter. Resolve supported shared class
+  assignments, color and spacing variables, and responsive padding.
+
+### Fixed
+
+- Preserve explicitly marked Oxygen 6 paragraphs in Bootstrap output.
+- Report unresolved selector assignments and unsupported styles in preflight.
+
 ## [5.6.6]
 
 ### Fixed
@@ -690,7 +703,8 @@ Kadence + Thrive converters and CMS re-association. Full notes:
   DIVI, Elementor, Avada Fusion, and Bricks (20 translation pairs).
   Full notes: [RELEASE_NOTES_V3.0.0.md](RELEASE_NOTES_V3.0.0.md).
 
-[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.6...HEAD
+[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.7...HEAD
+[5.6.7]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.6...v5.6.7
 [5.6.6]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.5...v5.6.6
 [5.6.5]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.4...v5.6.5
 [5.6.4]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.3...v5.6.4
