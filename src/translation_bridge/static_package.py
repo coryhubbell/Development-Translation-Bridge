@@ -11,11 +11,11 @@ import json
 from pathlib import Path, PurePosixPath
 from posixpath import dirname, join, normpath, relpath
 import re
-from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit, urlunsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
 from .converters.bootstrap import TARGET_CMS_VERSION
 from .parsers.export_archive import MAX_MEMBERS, MAX_UNCOMPRESSED_BYTES
-from .site_migration import ContentInventory
+from .site_migration import ContentInventory, without_wordpress_selectors, wordpress_selectors
 
 
 _BOOTSTRAP = f"bootstrap-{TARGET_CMS_VERSION}"
@@ -36,7 +36,6 @@ _SRCSET = re.compile(r"(data:[^\s]+|[^\s,]+)(?:\s+(\d+(?:\.\d+)?[whx]))?", re.I)
 _CSS_URL = re.compile(r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)""", re.I)
 _CSS_IMPORT = re.compile(r"@import\s+[^;{}]+;?", re.I)
 _SOURCE_MAP = re.compile(rb"/\*# sourceMappingURL=[^*]*\*/|(?m:^[ \t]*//# sourceMappingURL=[^\r\n]*\r?$)")
-_WP_QUERY = ("p", "page_id")
 _SITE_ORIGIN = "https://translation-bridge.invalid"
 
 
@@ -73,9 +72,8 @@ def _local_path(value: str) -> str | None:
 
 
 def _route_key(parsed, *, host: str | None = None):
-    query = parse_qs(parsed.query)
-    selectors = tuple((key, tuple(query[key])) for key in _WP_QUERY if key in query)
-    return (parsed.netloc.lower() if host is None else host, unquote(parsed.path).rstrip("/") or "/", selectors)
+    return (parsed.netloc.lower() if host is None else host, unquote(parsed.path).rstrip("/") or "/",
+            wordpress_selectors(parsed.query))
 
 
 class _Anchors(HTMLParser):
@@ -147,7 +145,7 @@ class _Routes:
                 return value
             query = parsed.query
             if key[2]:
-                query = "&".join(part for part in query.split("&") if unquote(part.partition("=")[0]) not in _WP_QUERY)
+                query = without_wordpress_selectors(query)
         checks["verified_links"] += 1
         if parsed.fragment and parsed.fragment.lower() != "top":
             if unquote(parsed.fragment) in self.anchors[destination]:

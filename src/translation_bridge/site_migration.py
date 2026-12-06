@@ -10,7 +10,7 @@ import json
 from posixpath import relpath
 import re
 from tempfile import TemporaryDirectory
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit, urlunsplit
 
 from .parsers.universal import UniversalDocument
 
@@ -86,18 +86,40 @@ def _page_filename(page: SitePage) -> str:
 
 
 _HREF = re.compile(r"""(?<![\w:-])href=(?P<quote>["'])(?P<url>.*?)(?P=quote)""", re.I)
+_WORDPRESS_QUERY_KEYS = ("p", "page_id")
 
 
-def _rewrite_site_links(markup: str, references: dict[str, str], output: str) -> str:
+def wordpress_selectors(query: str) -> tuple:
+    params = parse_qs(query)
+    return tuple((key, tuple(params[key])) for key in _WORDPRESS_QUERY_KEYS if key in params)
+
+
+def without_wordpress_selectors(query: str) -> str:
+    return "&".join(part for part in query.split("&")
+                    if unquote(part.partition("=")[0]) not in _WORDPRESS_QUERY_KEYS)
+
+
+def _reference_key(parsed) -> tuple:
+    root = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+    return root.rstrip("/") or "/", wordpress_selectors(parsed.query)
+
+
+def _rewrite_site_links(markup: str, references: dict[tuple, str], output: str, base: str) -> str:
     def rewrite(match: re.Match) -> str:
         url = unescape(match["url"])
         parsed = urlsplit(url)
-        root = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
-        destination = references.get(root.rstrip("/") or "/") if root else None
+        if parsed.path or parsed.netloc:
+            key = _reference_key(parsed)
+        elif wordpress_selectors(parsed.query):
+            key = _reference_key(urlsplit(urljoin(base, url)))
+        else:
+            return match[0]
+        destination = references.get(key)
         if destination is None:
             return match[0]
         relative = relpath(destination, str(Path(output).parent))
-        adjusted = urlunsplit(("", "", relative, parsed.query, parsed.fragment))
+        query = without_wordpress_selectors(parsed.query) if key[1] else parsed.query
+        adjusted = urlunsplit(("", "", relative, query, parsed.fragment))
         return f'href="{escape(adjusted, quote=True)}"'
 
     return _HREF.sub(rewrite, markup)
@@ -116,7 +138,7 @@ def _prepare_output(site: SiteExport, target: str, converter, *, static_package=
         output = _page_filename(page)
         for ref in (page.route, page.source_url, *page.source_aliases):
             if ref and (page.kind not in {"header", "footer"} or page.placement is not None):
-                references[ref.rstrip("/") or "/"] = output
+                references[_reference_key(urlsplit(ref))] = output
 
     files, records, preflight = {}, [], []
     for page in site.pages:
@@ -130,7 +152,7 @@ def _prepare_output(site: SiteExport, target: str, converter, *, static_package=
             if not isinstance(markup, str) or not markup.strip():
                 raise ValueError(f"Converter returned no {target} markup for {page.member}")
         if target == "bootstrap" and not static_package:
-            markup = _rewrite_site_links(markup, references, output)
+            markup = _rewrite_site_links(markup, references, output, page.source_url or page.route)
         if page.stylesheet:
             style = f"<style>\n{page.stylesheet}\n</style>"
             if target == "gutenberg":
@@ -147,7 +169,7 @@ def _prepare_output(site: SiteExport, target: str, converter, *, static_package=
         unresolved = sorted({
             url for url in generated.links
             if url.startswith("/") and not url.startswith("//")
-            and (urlsplit(url).path.rstrip("/") or "/") not in references
+            and _reference_key(urlsplit(url)) not in references
         })
         remote_images = sorted({url for url in generated.images if urlsplit(url).netloc})
         records.append({

@@ -337,6 +337,49 @@ XML;
 	}
 
 	#[DataProvider( 'targets' )]
+	public function testElementorPlainPermalinksUseDistinctRoutes( string $target ): void {
+		$origin = 'https://legacy.example';
+		$manifest = [
+			'elementor_version' => '4.3.1',
+			'site' => $origin,
+			'content' => [
+				'page' => [
+					3 => [ 'title' => 'Home', 'url' => $origin . '/' ],
+					5 => [ 'title' => 'Field Guide', 'url' => $origin . '/?page_id=5' ],
+					7 => [ 'title' => 'Field Guide', 'url' => $origin . '/?page_id=7' ],
+				],
+				'post' => [ 11 => [ 'title' => 'Dispatch', 'url' => $origin . '/?p=11' ] ],
+			],
+		];
+		$members = [ 'manifest.json' => json_encode( $manifest, JSON_THROW_ON_ERROR ) ];
+		$first = $origin . '/?page_id=5';
+		foreach ( [
+			'page/3' => '<a href="' . $first . '&amp;from=home#details">First</a> <a href="/?page_id=7">Second</a> <a href="/?p=11">Dispatch</a> <a href="/?page_id=999">Missing</a>',
+			'page/5' => '<span id="details">First guide</span>',
+			'page/7' => 'Another guide',
+			'post/11' => 'Dispatch notes',
+		] as $member => $content ) {
+			$members[ "content/$member.json" ] = json_encode( [
+				'content' => [ [ 'id' => 'editor', 'elType' => 'widget', 'widgetType' => 'text-editor',
+					'settings' => [ 'editor' => "<p>$content</p>" ], 'elements' => [] ] ],
+			], JSON_THROW_ON_ERROR );
+		}
+
+		$translator = new DEVTB_Translator();
+		$output = $translator->translate( $this->archive( $members ), 'elementor', $target );
+		$this->assertIsString( $output );
+		$site = $translator->get_stats()['site'];
+		$this->assertSame( [ '/', '/field-guide-5/', '/field-guide-7/', '/dispatch-11/' ],
+			array_column( $site['manifest']['pages'], 'route' ) );
+		$this->assertSame( [ '/?page_id=999' ], $site['preflight']['pages'][0]['unresolved_links'] );
+		if ( $target === 'bootstrap' ) {
+			$this->assertStringContainsString( 'href="#details" data-devtb-source-url="' . $first . '&amp;from=home#details"', $output );
+			$this->assertStringContainsString( 'href="#' . $site['manifest']['pages'][2]['anchor'] . '"', $output );
+			$this->assertStringContainsString( 'href="#' . $site['manifest']['pages'][3]['anchor'] . '"', $output );
+		}
+	}
+
+	#[DataProvider( 'targets' )]
 	public function testDiviThemeBuilderSharesLayoutsDesignAndComponents( string $target ): void {
 		$translator = new DEVTB_Translator();
 		$output = $translator->translate( self::fixture( 'divi/site-theme-builder.json' ), 'divi-5', $target, [

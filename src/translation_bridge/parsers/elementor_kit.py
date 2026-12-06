@@ -13,7 +13,7 @@ from .elementor import ElementorParser
 from .elementor4 import _unwrap, atomic_element_type
 from .elementor_kit_styles import KitStyles
 from .export_archive import MAX_MEMBERS, MAX_UNCOMPRESSED_BYTES, checked_members
-from ..site_migration import ContentInventory, SiteExport, SitePage, slugify
+from ..site_migration import ContentInventory, SiteExport, SitePage, slugify, wordpress_selectors
 
 _ID = re.compile(r"[a-zA-Z0-9_-]+")
 _MEDIA_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".ico", ".mp4", ".webm", ".mp3", ".ogg", ".woff", ".woff2"}
@@ -122,8 +122,9 @@ def _read_kit(names, read):
             return
         title = str(meta.get("title") or data.get("title") or identifier)
         source_url = str(meta.get("url") or "")
-        source_path = urlsplit(source_url).path
-        route = source_path or f"/{slugify(title) or identifier}/"
+        permalink = urlsplit(source_url)
+        slug = slugify(title) or identifier
+        route = permalink.path or f"/{slug}/"
         aliases = ()
         placement = None
         if member.startswith("templates/"):
@@ -135,6 +136,9 @@ def _read_kit(names, read):
             aliases = (f"{path}?{key}={identifier}", f"{home}/?{key}={identifier}") if home else (f"/?{key}={identifier}",)
             if meta.get("show_on_front") or source_url == home + "/":
                 route = "/"
+            elif wordpress_selectors(permalink.query) == ((key, (identifier,)),):
+                # Plain permalinks share a path, and distinct posts can share a title.
+                route = f"/{slugify(title) or kind}-{identifier}/"
         stylesheet, media, rebuild = styles.apply([node for node in nodes if isinstance(node, dict)], document.elements)
         counts, source_rebuild = _inventory(nodes)
         if placement:

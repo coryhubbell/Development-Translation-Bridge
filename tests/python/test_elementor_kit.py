@@ -78,6 +78,71 @@ def test_native_elementor_kit_creates_offline_bootstrap(tmp_path, monkeypatch):
     assert any(rule["from"] == "/?page_id=7" and rule["to"] == "/field-guide.html" for rule in redirects)
 
 
+@pytest.mark.parametrize("static", [False, True], ids=["bootstrap", "offline-bootstrap"])
+def test_plain_permalink_kit_routes_duplicate_titles_and_rewrites_links(tmp_path, monkeypatch, static):
+    archive = tmp_path / "plain-kit.zip"
+    origin = "https://legacy.example"
+    manifest = {
+        "elementor_version": "4.3.1",
+        "site": origin,
+        "content": {
+            "page": {
+                "3": {"title": "Home", "url": origin + "/"},
+                "5": {"title": "Field Guide", "url": origin + "/?page_id=5"},
+                "7": {"title": "Field Guide", "url": origin + "/?page_id=7"},
+            },
+            "post": {"11": {"title": "Dispatch", "url": origin + "/?p=11"}},
+        },
+    }
+    pages = {
+        "page/3": (
+            '<a href="?page_id=5&amp;from=home#details">First guide</a>'
+            '<a href="/?page_id=7">Second guide</a>'
+            f'<a href="{origin}/?from=home&amp;p=11#details">Dispatch</a>'
+            '<a href="/?page_id=999">Missing page</a>'
+            '<a href="https://other.example/?page_id=5">External page</a>'
+        ),
+        "page/5": '<a href="/?page_id=7#details">Next guide</a>',
+        "page/7": '<a href="/">Home</a>',
+        "post/11": '<a href="/?page_id=5#details">First guide</a>',
+    }
+    with ZipFile(archive, "w") as bundle:
+        bundle.writestr("manifest.json", json.dumps(manifest))
+        for member, links in pages.items():
+            content = [{"id": "editor", "elType": "widget", "widgetType": "text-editor",
+                        "settings": {"editor": f'<p id="details">{links}</p>'}, "elements": []}]
+            bundle.writestr(f"content/{member}.json", json.dumps({"content": content}))
+
+    output = tmp_path / "site"
+    args = ["devtb", "transform-site", "elementor", "bootstrap", str(archive), "-o", str(output)]
+    if static:
+        args.append("--static-package")
+    monkeypatch.setattr(sys, "argv", args)
+    assert main() == 0
+
+    converted = json.loads((output / "site-manifest.json").read_text())["pages"]
+    assert {item["id"]: (item["route"], item["output"]) for item in converted} == {
+        "3": ("/", "index.html"),
+        "5": ("/field-guide-5/", "field-guide-5.html"),
+        "7": ("/field-guide-7/", "field-guide-7.html"),
+        "11": ("/dispatch-11/", "dispatch-11.html"),
+    }
+    home = (output / "index.html").read_text()
+    assert 'href="field-guide-5.html?from=home#details"' in home
+    assert 'href="field-guide-7.html"' in home
+    assert 'href="dispatch-11.html?from=home#details"' in home
+    assert 'href="/?page_id=999"' in home
+    assert 'href="https://other.example/?page_id=5"' in home
+    assert 'href="field-guide-7.html#details"' in (output / "field-guide-5.html").read_text()
+    assert 'href="index.html"' in (output / "field-guide-7.html").read_text()
+    report = json.loads((output / "preflight.json").read_text())
+    assert report["pages"][0]["unresolved_links"] == ["/?page_id=999"]
+    if static:
+        redirects = json.loads((output / "redirects.json").read_text())["redirects"]
+        assert {rule["from"]: rule["to"] for rule in redirects}["/?page_id=7"] == "/field-guide-7.html"
+        assert report["pages"][0]["offline"]["verified_anchors"] == 2
+
+
 def test_native_kit_reports_unsafe_and_missing_style_values(tmp_path):
     directory = tmp_path / "kit"
     with ZipFile(KIT) as archive:

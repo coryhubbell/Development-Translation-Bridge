@@ -137,11 +137,16 @@ final class DEVTB_Elementor_Kit {
 			$metadata['placement'] = [ 'conditions' => Site::object( $meta['conditions'] ?? null ), 'status' => 'review' ];
 			$rebuild[] = [ 'type' => 'elementor-template', 'reason' => 'Review Elementor template placement on the destination.' ];
 		} elseif ( ctype_digit( $id ) ) {
-			$query = '?' . ( $type === 'page' ? 'page_id' : 'p' ) . '=' . $id;
+			$selector = $type === 'page' ? 'page_id' : 'p';
+			$query = '?' . $selector . '=' . $id;
 			$path = ( rtrim( parse_url( $home, PHP_URL_PATH ) ?: '', '/' ) ?: '' ) . '/';
 			$metadata['aliases'] = [ $path . $query, $home . '/' . $query ];
+			parse_str( parse_url( $url, PHP_URL_QUERY ) ?: '', $params );
 			if ( ! empty( $meta['show_on_front'] ) || ( $home !== '' && $url === $home . '/' ) ) {
 				$route = '/';
+			} elseif ( array_intersect_key( $params, array_flip( [ 'p', 'page_id' ] ) ) === [ $selector => $id ] ) {
+				// Plain permalinks share a path, and distinct posts can share a title.
+				$route = '/' . ( Site::slug( $title ) ?: $type ) . "-$id/";
 			}
 		}
 		[ $css, $queries, $style_review ] = $styles->apply( $data['content'], $components, substr( sha1( $member ), 0, 8 ) );
