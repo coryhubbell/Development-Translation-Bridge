@@ -7,7 +7,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage WPBakery
- * @version    5.6.8
+ * @version    5.6.9
  */
 
 class DEVTB_Element_Registry {

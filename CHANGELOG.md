@@ -9,6 +9,21 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 ## [Unreleased]
 
+## [5.6.9]
+
+### Added
+
+- Convert native SiteOrigin Page Builder layout JSON and WordPress WXR to
+  Bootstrap or Gutenberg with the standalone converter. Preserve supported
+  widget content, column widths, and supported spacing. Accept the original
+  mobile breakpoint when supplied.
+
+### Fixed
+
+- Render supported SiteOrigin widgets in the WordPress WXR draft preview.
+  Preserve the original WXR in restore packages and flag mixed content,
+  unsupported widgets, and styles that need review.
+
 ## [5.6.8]
 
 ### Fixed
@@ -714,7 +729,8 @@ Kadence + Thrive converters and CMS re-association. Full notes:
   DIVI, Elementor, Avada Fusion, and Bricks (20 translation pairs).
   Full notes: [RELEASE_NOTES_V3.0.0.md](RELEASE_NOTES_V3.0.0.md).
 
-[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.8...HEAD
+[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.9...HEAD
+[5.6.9]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.8...v5.6.9
 [5.6.8]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.7...v5.6.8
 [5.6.7]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.6...v5.6.7
 [5.6.6]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.5...v5.6.6

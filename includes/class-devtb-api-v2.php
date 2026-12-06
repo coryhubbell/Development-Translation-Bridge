@@ -7,7 +7,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage API
- * @version    5.6.8
+ * @version    5.6.9
  */
 
 class DEVTB_API_V2 {
