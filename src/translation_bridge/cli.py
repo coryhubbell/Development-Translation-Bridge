@@ -562,6 +562,10 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
         from .parsers.kadence_site import load_kadence_site
 
         return _transform_native_site(load_kadence_site, input_path, output_dir, args)
+    if source == "breakdance":
+        from .parsers.breakdance_site import load_breakdance_site
+
+        return _transform_native_site(load_breakdance_site, input_path, output_dir, args)
     if source == "siteorigin":
         from .parsers.siteorigin_site import load_siteorigin_site
 

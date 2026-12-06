@@ -26,6 +26,7 @@ def wordpress_page_metadata(item, member):
 
 def load_wordpress_site(path: Path) -> SiteExport:
     """Keep the original import stream and index its editable posts and pages."""
+    from . import breakdance
     from .siteorigin import DEFAULT_MOBILE_WIDTH, breakpoint_issue, decode_wxr_layout, is_widget_mirror, render_layout
 
     wxr = path.read_bytes()
@@ -36,6 +37,7 @@ def load_wordpress_site(path: Path) -> SiteExport:
     issues = []
     media = attachment_urls(items)
     siteorigin = False
+    breakdance_found = False
     for item in items:
         kind = item.findtext("{*}post_type")
         if kind not in {"post", "page"}:
@@ -46,8 +48,21 @@ def load_wordpress_site(path: Path) -> SiteExport:
         page_ids.add(source_id)
         markup = item.findtext(ENCODED_CONTENT, "")
         stylesheet, queries, rebuild = "", [], []
-        saved = post_meta(item).get("panels_data")
-        if saved and (not markup.strip() or is_widget_mirror(markup)):
+        meta = post_meta(item)
+        saved = meta.get("panels_data")
+        if breakdance.META_KEY in meta:
+            breakdance_found = True
+            if markup.strip():
+                rebuild = [breakdance.layout_issue(has_content=True)]
+            else:
+                try:
+                    nodes = breakdance.decode_layout(meta[breakdance.META_KEY])
+                    markup, stylesheet, queries, rebuild = breakdance.render_layout(nodes, media)
+                except ValueError:
+                    rebuild = [breakdance.layout_issue(has_content=False)]
+                    markup = "<p>Review the original Breakdance layout before completing this import.</p>"
+                markup = f"<!-- wp:html -->\n{markup}\n<!-- /wp:html -->"
+        elif saved and (not markup.strip() or is_widget_mirror(markup)):
             try:
                 markup, stylesheet, queries, rebuild = render_layout(decode_wxr_layout(saved), media)
             except ValueError:
@@ -65,6 +80,8 @@ def load_wordpress_site(path: Path) -> SiteExport:
         ))
     if siteorigin:
         issues.append(breakpoint_issue(DEFAULT_MOBILE_WIDTH))
+    if breakdance_found:
+        issues.append(breakdance.globals_issue())
     content_types = Counter(item.findtext("{*}post_type") for item in items)
     if content_types["attachment"]:
         issues.append({

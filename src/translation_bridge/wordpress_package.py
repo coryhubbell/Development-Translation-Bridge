@@ -367,6 +367,10 @@ def build_wordpress_package(site: SiteExport, files: dict[str, str], records: li
         else:
             guide += f"{next_step}. "
         guide += "Review permalink, homepage, and navigation settings against the source site.\n"
+    if site.wordpress_wxr is not None and any(issue["type"] == "breakdance-settings" for issue in site.issues):
+        guide += ("\nInstall the matching Breakdance version before reviewing the restored layouts. "
+                  "Use Breakdance → Settings → Theme → Keep Theme while the package helper requires its matching theme. "
+                  "Transfer global settings separately and review any unbundled images.\n")
     guide += "\nReview migration items in `../preflight.json`.\n"
 
     details = {

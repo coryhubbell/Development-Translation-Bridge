@@ -15,6 +15,7 @@ if (!defined('ABSPATH')) {
 }
 
 require_once __DIR__ . '/content.php';
+require_once __DIR__ . '/breakdance.php';
 
 final class Import {
     private const ACTION = 'devtb-package-import';
@@ -161,6 +162,10 @@ final class Import {
             $post = get_post($id);
             if (!$post || get_post_meta($id, '_devtb_package_id', true) !== $package) {
                 continue;
+            }
+            $breakdance = $manifest['breakdance'][$source] ?? null;
+            if ($breakdance !== null && ($warning = BreakdanceMedia::rewrite($id, $breakdance, $uploads))) {
+                $warnings[] = $warning;
             }
             self::update($post, $content, $manifest['posts'][$source] ?? [], $package);
         }

@@ -13,8 +13,9 @@ from urllib.parse import urljoin, urlsplit
 from zipfile import ZipFile
 from io import BytesIO
 
+from .parsers import breakdance
 from .parsers.export_archive import MAX_MEMBERS, MAX_UNCOMPRESSED_BYTES
-from .parsers.wordpress_export import ENCODED_CONTENT, attachment_urls, parse_wxr_channel
+from .parsers.wordpress_export import ENCODED_CONTENT, attachment_urls, parse_wxr_channel, post_meta
 from .static_package import _CSS_URL, _SRCSET, _local_path
 
 
@@ -155,6 +156,23 @@ class _Media:
         return result
 
 
+def _breakdance_bindings(nodes, media, attachments, base):
+    ids, urls = {}, {}
+    for image in breakdance.local_image_objects(nodes):
+        identifier = breakdance.source_attachment_id(image)
+        url = image.get("url")
+        key = attachments.get(identifier)
+        if not key and isinstance(url, str) and url.strip():
+            alt = image.get("alt")
+            key = media.add(url, base, alt if isinstance(alt, str) else "")
+        if key:
+            if identifier:
+                ids[identifier] = key
+            if isinstance(url, str) and url:
+                urls[_identity(url)] = key
+    return {"ids": ids, "urls": urls}
+
+
 def build_import_helper(wxr, theme_name, theme_zip, bundled, asset_dir, zip_files):
     """Keep the original WXR and theme files and bundle a scoped import helper."""
     channel = parse_wxr_channel(wxr, "WordPress package")
@@ -167,14 +185,24 @@ def build_import_helper(wxr, theme_name, theme_zip, bundled, asset_dir, zip_file
             attachment_map[identifier] = key
 
     posts = {}
+    breakdance_posts = {}
     navigation = False
     for item in items:
         identifier = item.findtext("{*}post_id", "")
         if not re.fullmatch(r"[1-9][0-9]*", identifier) or item.findtext("{*}post_type") in {"attachment", "nav_menu_item"}:
             continue
         markup = item.findtext(ENCODED_CONTENT, "")
+        page_url = item.findtext("link") or base
+        metadata = post_meta(item)
+        if breakdance.META_KEY in metadata:
+            try:
+                nodes = breakdance.decode_layout(metadata[breakdance.META_KEY])
+            except ValueError:
+                pass  # The layout preflight already reports a malformed document.
+            else:
+                breakdance_posts[identifier] = _breakdance_bindings(nodes, media, attachment_map, page_url)
         references = _References(markup)
-        bindings = media.bindings(references, item.findtext("link") or base)
+        bindings = media.bindings(references, page_url)
         if bindings:
             posts[identifier] = bindings
         navigation |= references.navigation
@@ -197,12 +225,15 @@ def build_import_helper(wxr, theme_name, theme_zip, bundled, asset_dir, zip_file
     if media.missing:
         issues.append({"type": "wordpress-unbundled-media", "urls": sorted(media.missing),
                        "reason": "Supply these images in a local media mirror or transfer them separately."})
-    if not (media.records or navigation):
+    if not (media.records or navigation or breakdance_posts):
         return {}, {}, issues
     manifest = {"wxr": sha256(wxr).hexdigest(), "theme": slug, "base": base, "posts": posts,
                 "templates": templates, "attachments": attachment_map, "media": media.records}
     runtime = files("translation_bridge") / "wordpress_runtime"
-    helpers = {name: (runtime / name).read_bytes() for name in ("translation-bridge-package-import.php", "content.php", "wxr.php")}
+    modules = ["translation-bridge-package-import.php", "content.php", "wxr.php", "breakdance.php"]
+    helpers = {name: (runtime / name).read_bytes() for name in modules}
+    if breakdance_posts:
+        manifest["breakdance"] = breakdance_posts
     def protected_data(data):
         return b"<?php\nif (!defined('ABSPATH')) { exit; }\nreturn '" + base64.b64encode(data) + b"';\n"
     helpers["manifest.php"] = protected_data(json.dumps(manifest, ensure_ascii=False, sort_keys=True).encode())
