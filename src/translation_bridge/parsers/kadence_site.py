@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from .blocks import parse_block_markup
-from .kadence import KadenceParser
+from .kadence import KadenceParser, portable_styles
 from ..site_migration import ContentInventory, SiteExport, SitePage, slugify
 
 
@@ -24,9 +24,15 @@ def _page(file: Path, member: str) -> SitePage:
 
     counts = ContentInventory(content).counts()
     rebuild = []
+    stylesheet = {}
+    media_queries = {}
 
     def inspect(blocks):
         for block in blocks:
+            for _, query, rule in portable_styles(block):
+                stylesheet[rule] = None
+                if query:
+                    media_queries[query] = None
             name = block.get("blockName") or ""
             attrs = block.get("attrs") or {}
             if name == "kadence/singlebtn" and attrs.get("link"):
@@ -42,8 +48,9 @@ def _page(file: Path, member: str) -> SitePage:
     route = "/" + "/".join(slugify(part) for part in relative.parts) + "/"
     if route in ("/index/", "/home/"):
         route = "/"
-    return SitePage(member, title, kind, member, route, KadenceParser().parse(content),
-                    source_counts=counts, rebuild=rebuild)
+    return SitePage(member, title, kind, member, route, KadenceParser(portable=True).parse(content),
+                    source_counts=counts, rebuild=rebuild, stylesheet="\n".join(stylesheet),
+                    media_queries=list(media_queries))
 
 
 def load_kadence_site(path: Path) -> SiteExport:

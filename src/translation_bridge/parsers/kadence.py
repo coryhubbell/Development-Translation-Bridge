@@ -9,6 +9,7 @@ advanced headings/buttons, info boxes, spacers, and icons.
 
 from __future__ import annotations
 
+from hashlib import sha256
 import re
 from typing import Any, Dict, List, Optional
 
@@ -25,6 +26,53 @@ _HEADING_RE = re.compile(r"<h([1-6])[^>]*>(.*?)</h[1-6]>", re.S)
 _HREF_RE = re.compile(r'href="([^"]*)"')
 
 
+_ALIGNMENTS = ("left", "center", "right", "justify", "start", "end")
+_HEADING_BREAKPOINTS = (
+    ("align", "desktop", ""),
+    ("tabletAlign", "tablet", "(max-width: 1024px)"),
+    ("mobileAlign", "mobile", "(max-width: 767px)"),
+)
+_SOLID_COLOR = re.compile(
+    r"#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|transparent|"
+    r"(?:rgba?|hsla?)\(\s*[-.0-9]+%?(?:[\s,/]+[-.0-9]+%?){2,3}\s*\)", re.I,
+)
+
+
+def _solid_color(value: Any, default: str) -> str:
+    color = value.strip().lower() if isinstance(value, str) else ""
+    return color if _SOLID_COLOR.fullmatch(color) else default
+
+
+def portable_styles(block: dict) -> list[tuple[str, str, str]]:
+    """Return class, media query, and scoped CSS for exported Kadence styles."""
+    name = block.get("blockName")
+    attrs = block.get("attrs") if isinstance(block.get("attrs"), dict) else {}
+    if name == "kadence/advancedheading":
+        rules = []
+        for field, device, query in _HEADING_BREAKPOINTS:
+            align = attrs.get(field)
+            if align not in _ALIGNMENTS:
+                continue
+            css_class = f"devtb-kadence-heading-{device}-{align}"
+            selector = f".{css_class}"
+            # Mobile wins over tablet even when multiple previews share a stylesheet.
+            if device == "mobile":
+                selector += f".{css_class}"
+            priority = "!important" if query else ""
+            rule = f"{selector}{{text-align:{align}{priority}}}"
+            rules.append((css_class, query, f"@media {query}{{{rule}}}" if query else rule))
+        return rules
+    if name == "kadence/singlebtn" or (name == "kadence/advancedbtn" and not block.get("innerBlocks")):
+        # Kadence's baseline button tokens apply when the export omits colors.
+        background = _solid_color(attrs.get("background"), "#3633e1")
+        foreground = _solid_color(attrs.get("color"), "#ffffff")
+        signature = sha256(f"{background}\0{foreground}".encode()).hexdigest()[:16]
+        css_class = f"devtb-kadence-button-{signature}"
+        selector = f".{css_class},.{css_class} .wp-block-button__link"
+        return [(css_class, "", f"{selector}{{background-color:{background};color:{foreground}}}")]
+    return []
+
+
 @ParserRegistry.register(
     name="kadence_parser",
     framework="kadence",
@@ -34,6 +82,15 @@ _HREF_RE = re.compile(r'href="([^"]*)"')
 )
 class KadenceParser(GutenbergParser):
     """Parse Kadence Blocks markup into a UniversalDocument."""
+
+    def __init__(self, *, portable: bool = False):
+        self.portable = portable
+
+    def _widget_for(self, name, attrs, inner_html, block):
+        widget = super()._widget_for(name, attrs, inner_html, block)
+        if name == "core/paragraph":
+            widget.settings["_html_tag"] = "p"
+        return widget
 
     def parse(self, content) -> UniversalDocument:
         doc = super().parse(content)
@@ -103,6 +160,9 @@ class KadenceParser(GutenbergParser):
             settings["html"] = inner_html
             if not inner_html and not block.get("innerBlocks"):
                 return None
+
+        if self.portable and (styles := portable_styles(block)):
+            settings["_site_style_class"] = " ".join(css_class for css_class, _, _ in styles)
 
         element = UniversalElement(
             id=str(attrs.get("uniqueID", "")),

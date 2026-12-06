@@ -19,7 +19,7 @@ final class DEVTB_Kadence_Site {
 	private int $budget = 30000;
 
 	public function __construct() {
-		$this->parser = new DEVTB_Kadence_Parser();
+		$this->parser = new DEVTB_Kadence_Parser( true );
 	}
 
 	public function document( string $content, string $member ): array {
@@ -66,7 +66,8 @@ final class DEVTB_Kadence_Site {
 		$counts = Site::inventory( $content )['counts'];
 		$rebuild = [];
 		$blocks = function_exists( 'parse_blocks' ) ? parse_blocks( $content ) : DEVTB_Block_Markup::parse( $content );
-		$components = $this->nodes( $blocks, $counts, $rebuild );
+		$css = $media_queries = [];
+		$components = $this->nodes( $blocks, $counts, $rebuild, $css, $media_queries );
 		if ( ! $components ) {
 			throw new \InvalidArgumentException( 'No portable Kadence blocks were found.' );
 		}
@@ -83,10 +84,11 @@ final class DEVTB_Kadence_Site {
 		}
 		return Site::document( $member, $title, $kind, $member, $route, [
 			'components' => $components, 'source_counts' => $counts, 'rebuild' => $rebuild,
+			'css' => array_keys( $css ), 'media_queries' => array_keys( $media_queries ),
 		] );
 	}
 
-	private function nodes( array $blocks, array &$counts, array &$rebuild, int $depth = 0 ): array {
+	private function nodes( array $blocks, array &$counts, array &$rebuild, array &$css, array &$media_queries, int $depth = 0 ): array {
 		if ( $depth > 100 ) {
 			throw new \InvalidArgumentException( 'The Kadence block tree exceeds the supported nesting level.' );
 		}
@@ -98,7 +100,13 @@ final class DEVTB_Kadence_Site {
 			$name = Site::text( $block['blockName'] ?? '' );
 			$attrs = Site::object( $block['attrs'] ?? null );
 			$html = trim( Site::text( $block['innerHTML'] ?? '' ) );
-			$children = $this->nodes( Site::object( $block['innerBlocks'] ?? null ), $counts, $rebuild, $depth + 1 );
+			foreach ( DEVTB_Kadence_Parser::portable_styles( $block ) as [ , $query, $rule ] ) {
+				$css[ $rule ] = true;
+				if ( $query !== '' ) {
+					$media_queries[ $query ] = true;
+				}
+			}
+			$children = $this->nodes( Site::object( $block['innerBlocks'] ?? null ), $counts, $rebuild, $css, $media_queries, $depth + 1 );
 			if ( in_array( $name, self::DYNAMIC, true ) ) {
 				$rebuild[] = [ 'type' => $name, 'element' => Site::text( $attrs['uniqueID'] ?? '' ),
 					'reason' => 'Reconnect the dynamic query, filter, or form on the destination.' ];

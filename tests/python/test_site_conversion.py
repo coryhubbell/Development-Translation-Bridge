@@ -1584,9 +1584,39 @@ def test_native_kadence_page_and_pattern_keep_all_buttons(tmp_path, target):
         for match in ("Native Kadence migration heading", "Read the field guide", "See the details",
                       f'href="{guide_url}"', 'href="/details/"', "Core paragraph beside Kadence blocks"):
             assert converted.count(match) == 1
+        assert "devtb-kadence-heading-desktop-left" in converted
+        assert "@media (max-width: 1024px)" in converted
+        assert ".devtb-kadence-heading-tablet-center" in converted
+        assert "text-align:center" in converted
+        assert "background-color:#3633e1;color:#ffffff" in converted
+        assert "<p>Core paragraph beside Kadence blocks</p>" in converted
         report = json.loads((destination / "preflight.json").read_text())
         assert report["pages"][0]["source_counts"]["links"] == 2
         assert report["pages"][0]["shortfalls"] == {}
+        assert report["pages"][0]["media_queries"] == ["(max-width: 1024px)"]
+
+
+def test_kadence_site_keeps_literal_button_colors_and_mobile_heading_override(tmp_path):
+    source = tmp_path / "pattern.json"
+    content = """
+    <!-- wp:kadence/advancedheading {"align":"left","tabletAlign":"center","mobileAlign":"right"} -->
+    <h2>Guide</h2><!-- /wp:kadence/advancedheading -->
+    <!-- wp:kadence/singlebtn {"text":"Open","link":"/guide/","background":"#542788","color":"#fffffc"} /-->
+    <!-- wp:kadence/singlebtn {"text":"Browse","link":"/browse/","background":"red;position:fixed"} /-->
+    <!-- wp:paragraph --><p>Supporting copy.</p><!-- /wp:paragraph -->
+    """
+    source.write_text(json.dumps({"__file": "wp_block", "title": "Guide", "content": content}))
+    destination = tmp_path / "output"
+    result = run_site("kadence", "bootstrap", source, destination, "--static-package")
+    assert result.returncode == 0, result.stderr
+    rendered = (destination / "pattern.html").read_text()
+    assert "@media (max-width: 1024px){.devtb-kadence-heading-tablet-center{text-align:center!important}}" in rendered
+    assert "@media (max-width: 767px)" in rendered
+    assert ".devtb-kadence-heading-mobile-right.devtb-kadence-heading-mobile-right{text-align:right!important}" in rendered
+    assert "background-color:#542788;color:#fffffc" in rendered
+    assert "background-color:#3633e1;color:#ffffff" in rendered
+    assert "position:fixed" not in rendered
+    assert "<p>Supporting copy.</p>" in rendered
 
 
 @pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])

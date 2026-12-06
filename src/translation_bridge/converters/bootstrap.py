@@ -538,7 +538,8 @@ class BootstrapConverter:
         # Content is already HTML, don't escape
         site_class = settings.get("_site_style_class")
         class_attr = f' class="{escape(site_class)}"' if site_class else ""
-        return f"{indent}<div{class_attr}{style_attr}>{content}</div>"
+        tag = "p" if settings.get("_html_tag") == "p" else "div"
+        return f"{indent}<{tag}{class_attr}{style_attr}>{content}</{tag}>"
 
     def _convert_button(self, element: Dict[str, Any], depth: int = 0) -> str:
         """Convert button widget with full styling support."""

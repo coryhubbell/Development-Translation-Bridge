@@ -23,6 +23,56 @@ use DEVTB\TranslationBridge\Utils\DEVTB_Block_Markup;
  */
 class DEVTB_Kadence_Parser implements DEVTB_Parser_Interface {
 
+	private const ALIGNMENTS = [ 'left', 'center', 'right', 'justify', 'start', 'end' ];
+	private const HEADING_BREAKPOINTS = [
+		[ 'align', 'desktop', '' ],
+		[ 'tabletAlign', 'tablet', '(max-width: 1024px)' ],
+		[ 'mobileAlign', 'mobile', '(max-width: 767px)' ],
+	];
+
+	public function __construct( private bool $portable = false ) {}
+
+	/**
+	 * Return the class, media query, and scoped CSS for exported block styles.
+	 */
+	public static function portable_styles( array $block ): array {
+		$name = $block['blockName'] ?? '';
+		$attrs = is_array( $block['attrs'] ?? null ) ? $block['attrs'] : [];
+		if ( $name === 'kadence/advancedheading' ) {
+			$rules = [];
+			foreach ( self::HEADING_BREAKPOINTS as [ $field, $device, $query ] ) {
+				$align = $attrs[ $field ] ?? '';
+				if ( ! in_array( $align, self::ALIGNMENTS, true ) ) {
+					continue;
+				}
+				$class = "devtb-kadence-heading-$device-$align";
+				// Keep the mobile rule above the tablet rule in specificity.
+				$selector = $device === 'mobile' ? ".$class.$class" : ".$class";
+				$priority = $query !== '' ? '!important' : '';
+				$rule = "$selector{text-align:$align$priority}";
+				$rules[] = [ $class, $query, $query !== '' ? "@media $query{{$rule}}" : $rule ];
+			}
+			return $rules;
+		}
+		if ( $name === 'kadence/singlebtn' || ( $name === 'kadence/advancedbtn' && empty( $block['innerBlocks'] ) ) ) {
+			// Match Kadence's baseline button tokens for exports without literal colors.
+			$background = self::solid_color( $attrs['background'] ?? null, '#3633e1' );
+			$foreground = self::solid_color( $attrs['color'] ?? null, '#ffffff' );
+			$signature = substr( hash( 'sha256', $background . "\0" . $foreground ), 0, 16 );
+			$class = "devtb-kadence-button-$signature";
+			$selector = ".$class,.$class .wp-block-button__link";
+			return [ [ $class, '', "$selector{background-color:$background;color:$foreground}" ] ];
+		}
+		return [];
+	}
+
+	private static function solid_color( $value, string $default ): string {
+		$color = is_string( $value ) ? strtolower( trim( $value ) ) : '';
+		$pattern = '~^(?:#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|transparent|'
+			. '(?:rgba?|hsla?)\(\s*[-.0-9]+%?(?:[\s,/]+[-.0-9]+%?){2,3}\s*\))$~D';
+		return preg_match( $pattern, $color ) ? $color : $default;
+	}
+
 	/**
 	 * Map of Kadence block names → universal component types.
 	 */
@@ -155,6 +205,10 @@ class DEVTB_Kadence_Parser implements DEVTB_Parser_Interface {
 			if ( ( $attributes['target'] ?? '' ) === '_blank' ) {
 				$normalized_attrs['target'] = '_blank';
 			}
+		}
+
+		if ( $this->portable && ( $styles = self::portable_styles( $block ) ) ) {
+			$normalized_attrs['_site_style_class'] = implode( ' ', array_column( $styles, 0 ) );
 		}
 
 		$component = new DEVTB_Component( [

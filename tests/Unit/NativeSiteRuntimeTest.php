@@ -297,6 +297,14 @@ XML;
 		}
 		$this->assertSame( 2, substr_count( $output, 'See the details' ) );
 		$this->assertSame( 2, substr_count( $output, 'Read the field guide' ) );
+		$this->assertStringContainsString( 'devtb-kadence-heading-desktop-left', $output );
+		$this->assertStringContainsString( '@media (max-width: 1024px)', $output );
+		$this->assertStringContainsString( '.devtb-kadence-heading-tablet-center', $output );
+		$this->assertStringContainsString( 'background-color:#3633e1;color:#ffffff', $output );
+		$this->assertStringContainsString( '<p>Core paragraph beside Kadence blocks</p>', $output );
+		foreach ( $site['preflight']['pages'] as $page ) {
+			$this->assertSame( [ '(max-width: 1024px)' ], $page['media_queries'] );
+		}
 	}
 
 	#[DataProvider( 'targets' )]
