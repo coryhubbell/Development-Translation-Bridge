@@ -6,7 +6,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage API
- * @version    5.6.4
+ * @version    5.6.5
  */
 
 class DEVTB_Auth {
