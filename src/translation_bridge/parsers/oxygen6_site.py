@@ -10,6 +10,7 @@ from .oxygen6_native import (
     CODE_TYPES, HEADINGS, NATIVE_NAMESPACE, STATIC_TYPES, code_content,
     image_details, link_details, node_data, semantic_tag,
 )
+from .oxygen6_settings import Oxygen6Settings
 from .portable_markup import has_active_markup
 from .wordpress_export import post_meta, read_wxr
 
@@ -30,9 +31,18 @@ def _walk(nodes):
             yield from _walk(node.get("children") or [])
 
 
-def _inspect(nodes):
+def _inspect(nodes, document, settings):
     counts = {"headings": 0, "links": 0, "images": 0}
     rebuild = []
+    used = set()
+
+    def visit(elements):
+        for element in elements:
+            yield element
+            yield from visit(element.elements)
+
+    styleable = {element.id: element for element in visit(document.elements)
+                 if element.el_type != "widget" or element.widget_type in {"heading", "text-editor", "image"}}
     for node, node_id in _walk(nodes):
         type_name = str(node.get("type", ""))
         kind = type_name.rsplit("\\", 1)[-1]
@@ -62,28 +72,45 @@ def _inspect(nodes):
                             "reason": "Review active markup preserved as escaped source"})
         meta = props.get("meta")
         if isinstance(meta, dict) and meta.get("classes"):
-            rebuild.append({"type": "selectors", "node": node_id, "ids": meta["classes"],
-                            "reason": "Recreate the Oxygen selectors for this element"})
+            element = styleable.get(str(node_id))
+            conditional = meta.get("classes_conditions")
+            conditional = conditional if isinstance(conditional, dict) else {}
+            names, missing = [], []
+            for identifier in meta["classes"] if isinstance(meta["classes"], list) else [meta["classes"]]:
+                if (settings and element and isinstance(identifier, str) and identifier not in conditional
+                        and (name := settings.class_name(identifier))):
+                    names.append(name)
+                    used.add(identifier)
+                else:
+                    missing.append(identifier)
+            if names:
+                element.settings["_site_style_class"] = " ".join(dict.fromkeys(names))
+            if missing:
+                rebuild.append({"type": "selectors", "node": node_id, "ids": missing,
+                                "reason": "Recreate the Oxygen selectors for this element"})
         if props.get("design") or (isinstance(meta, dict) and meta.get("classes_conditions")):
             rebuild.append({"type": "design", "node": node_id,
                             "reason": "Review source styling and conditions"})
-    return counts, rebuild
+    return counts, rebuild, used
 
 
-def _page(data, member, source_id, title, route, *, url="", kind="content", placement=None):
+def _page(data, member, source_id, title, route, *, url="", kind="content", placement=None, settings=None):
     parser = Oxygen6Parser()
     nodes = parser.source_nodes(data)
     document = parser.parse(nodes)
-    counts, rebuild = _inspect(nodes)
+    counts, rebuild, used = _inspect(nodes, document, settings)
+    stylesheet, media_queries, style_rebuild = settings.stylesheet(used) if settings else ("", [], [])
+    rebuild.extend(style_rebuild)
     if placement is not None:
         rebuild.append({"type": "template-placement", "reason": "Assign this Oxygen template on the destination"})
     return SitePage(
         id=source_id, title=title, kind=kind, member=member, route=route,
         document=document, source_url=url, source_counts=counts, rebuild=rebuild, placement=placement,
+        stylesheet=stylesheet, media_queries=media_queries,
     )
 
 
-def _load_wxr(file, member):
+def _load_wxr(file, member, settings):
     for i, item in enumerate(read_wxr(file, member), 1):
         meta = post_meta(item)
         raw = meta.get("_oxygen_data")
@@ -105,28 +132,34 @@ def _load_wxr(file, member):
         else:
             route = f"/templates/{kind}/{slug}/"
             placement = {"type": kind}
-            if settings := meta.get("_oxygen_template_settings"):
-                placement["settings"] = json.loads(settings)
+            if template_settings := meta.get("_oxygen_template_settings"):
+                placement["settings"] = json.loads(template_settings)
         page = _page(json.loads(raw), member, source_id, title, route,
-                     url=url, kind=kind, placement=placement)
+                     url=url, kind=kind, placement=placement, settings=settings)
         if page.document.elements:
             yield page
 
 
-def load_oxygen6_site(path: Path) -> SiteExport:
+def load_oxygen6_site(path: Path, settings_path=None) -> SiteExport:
     """Accept WordPress WXR, native JSON, or a directory containing the two."""
     extensions = {".xml", ".json"}
     root = path if path.is_dir() else path.parent
     files = sorted(f for f in root.rglob("*") if f.is_file() and f.suffix.lower() in extensions) if path.is_dir() else [path]
+    settings = Oxygen6Settings.load(settings_path) if settings_path else None
     pages = []
     for file in files:
+        if settings_path and file.resolve() == settings_path.resolve():
+            if not path.is_dir():
+                raise ValueError("Supply the Oxygen 6 page and settings as separate files")
+            continue
         member = file.relative_to(root).as_posix()
         suffix = file.suffix.lower()
         if suffix == ".xml":
-            pages.extend(_load_wxr(file, member))
+            pages.extend(_load_wxr(file, member, settings))
         elif suffix == ".json":
             route = "/" if member in {"index.json", "home.json"} else f"/{Path(member).with_suffix('').as_posix()}/"
-            pages.append(_page(json.loads(file.read_text(encoding="utf-8-sig")), member, member, file.stem, route))
+            pages.append(_page(json.loads(file.read_text(encoding="utf-8-sig")), member, member, file.stem, route,
+                               settings=settings))
         else:
             raise ValueError("Oxygen 6 expects a WordPress WXR export or JSON element tree")
     format_name = "directory" if path.is_dir() else ("wordpress-wxr" if path.suffix.lower() == ".xml" else "oxygen-6-json")

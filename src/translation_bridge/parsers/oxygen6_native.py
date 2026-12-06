@@ -14,6 +14,7 @@ HTML_CONTAINERS = {
     "address", "blockquote", "details", "dl", "dt", "dd", "figure", "figcaption",
     "li", "ol", "summary", "table", "tbody", "td", "th", "thead", "tr", "ul",
 }
+_BLOCK_MARKUP = re.compile(r"<\s*(?:p|div|section|blockquote|ul|ol|li|h[1-6]|table|pre|figure|dl|article)\b", re.I)
 CODE_TYPES = {"Code", "CodeBlock", "CssCode", "HtmlCode", "JavaScriptCode", "PhpCode"}
 CONTAINERS = {"Container", "ContainerLink", "ContainerShortcode"}
 TEXT_TYPES = {"Text", "Heading", "RichText", "Paragraph", "TextLink"}
@@ -137,6 +138,8 @@ def parse_native_node(local, properties, flat, node_id, inner, responsive, child
             widget, settings = "html", {"html": f"<{tag}>{text}</{tag}>"}
         else:
             widget, settings = "text-editor", {"editor": text}
+            if (tag == "p" or (not tag and local == "Paragraph")) and not _BLOCK_MARKUP.search(text):
+                settings["_html_tag"] = "p"
     elif local == "Image":
         image = image_details(flat)
         if image["url"]:

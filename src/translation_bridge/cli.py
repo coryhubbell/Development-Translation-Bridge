@@ -519,6 +519,10 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
     if args.static_package and target != "bootstrap":
         print_error("Static packages require Bootstrap output")
         return 1
+    oxygen6_input = source in ("oxygen-6", "oxygen6") and target in ("gutenberg", "bootstrap")
+    if args.oxygen_settings and not oxygen6_input:
+        print_error("--oxygen-settings requires an Oxygen 6 site input and Bootstrap or Gutenberg output")
+        return 1
 
     divi_theme_input = source in ("divi-5", "divi5") and input_path.is_file() and input_path.suffix.lower() == ".json"
     if args.divi_components and not divi_theme_input:
@@ -563,10 +567,11 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
 
         return _transform_native_site(load_beaver_site, input_path, output_dir, args)
 
-    if source in ("oxygen-6", "oxygen6") and target in ("gutenberg", "bootstrap"):
+    if oxygen6_input:
         from .parsers.oxygen6_site import load_oxygen6_site
 
-        return _transform_native_site(load_oxygen6_site, input_path, output_dir, args)
+        settings_path = Path(args.oxygen_settings) if args.oxygen_settings else None
+        return _transform_native_site(lambda path: load_oxygen6_site(path, settings_path), input_path, output_dir, args)
 
     if source == "avada" and target in ("gutenberg", "bootstrap"):
         from .parsers.avada_site import load_avada_site
@@ -1236,6 +1241,7 @@ For more information, visit: https://github.com/coryhubbell/development-translat
                              help="Bundle Bootstrap runtime files, media and redirect mapping")
     site_parser.add_argument("--asset-dir", help="Read referenced media from this local directory")
     site_parser.add_argument("--divi-components", help="Read a companion Divi 5 Component Manager export")
+    site_parser.add_argument("--oxygen-settings", help="Read a companion Oxygen 6 site settings export")
 
     site_parser.add_argument(
         "-n", "--dry-run", action="store_true", help="Preview without writing"

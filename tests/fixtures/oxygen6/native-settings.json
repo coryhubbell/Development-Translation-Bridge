@@ -1,0 +1,4 @@
+{
+  "oxy_selectors_json_string": "[{\"id\":\"field-card\",\"name\":\"oxygen-native-card\",\"properties\":{\"breakpoint_base\":{\"spacing\":{\"spacing\":{\"padding\":{\"top\":{\"number\":52,\"unit\":\"px\",\"style\":\"52px\"}}}},\"typography\":{\"color\":\"{var-field-color}\"}},\"breakpoint_phone_portrait\":{\"spacing\":{\"spacing\":{\"padding\":{\"top\":{\"number\":16,\"unit\":\"px\",\"style\":\"16px\"}}}}}},\"type\":\"class\",\"children\":[],\"locked\":false,\"collection\":\"Qualification\"}]",
+  "variables_json_string": "[{\"id\":\"field-color\",\"cssVariableName\":\"field-accent\",\"label\":\"field-accent\",\"value\":\"#1d624f\",\"type\":\"color\",\"collection\":\"Qualification\"}]"
+}
