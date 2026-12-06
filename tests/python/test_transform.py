@@ -117,7 +117,7 @@ class TestVersion:
 
     def test_version_is_4(self):
         """Version should match the current release."""
-        assert __version__ == "5.6.2"
+        assert __version__ == "5.6.3"
 
 
 # =============================================================================

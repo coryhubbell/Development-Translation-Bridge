@@ -9,6 +9,14 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 ## [Unreleased]
 
+## [5.6.3]
+
+### Fixed
+
+- Resolve extensionless remote image references in offline Bootstrap packages
+  when the local media mirror contains one matching raster file under the
+  source hostname. Report missing and ambiguous matches in preflight.
+
 ## [5.6.2]
 
 ### Fixed
@@ -654,7 +662,8 @@ Kadence + Thrive converters and CMS re-association. Full notes:
   DIVI, Elementor, Avada Fusion, and Bricks (20 translation pairs).
   Full notes: [RELEASE_NOTES_V3.0.0.md](RELEASE_NOTES_V3.0.0.md).
 
-[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.2...HEAD
+[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.3...HEAD
+[5.6.3]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.2...v5.6.3
 [5.6.2]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.1...v5.6.2
 [5.5.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.4.0...v5.5.0
 [5.3.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.2.0...v5.3.0
