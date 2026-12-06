@@ -1,0 +1,87 @@
+{
+  "id": 0,
+  "name": "root",
+  "depth": 0,
+  "children": [
+    {
+      "id": 2,
+      "name": "ct_section",
+      "options": {
+        "ct_id": 2,
+        "ct_parent": 0,
+        "selector": "section-2-778",
+        "original": {
+          "container-padding-top": "56"
+        },
+        "nicename": "Section (#2)",
+        "media": {
+          "phone-portrait": {
+            "original": {
+              "container-padding-top": "18"
+            }
+          }
+        },
+        "activeselector": false
+      },
+      "depth": 1,
+      "children": [
+        {
+          "id": 3,
+          "name": "ct_headline",
+          "options": {
+            "ct_id": 3,
+            "ct_parent": 2,
+            "selector": "headline-3-778",
+            "original": [],
+            "nicename": "Heading (#3)",
+            "ct_content": "Synthetic Field Station",
+            "classes": [
+              "dtb-qualification-shared-ink"
+            ],
+            "activeselector": "dtb-qualification-shared-ink"
+          },
+          "depth": 2
+        },
+        {
+          "id": 5,
+          "name": "ct_text_block",
+          "options": {
+            "ct_id": 5,
+            "ct_parent": 2,
+            "selector": "text_block-5-778",
+            "original": [],
+            "nicename": "Text (#5)",
+            "ct_content": "Survey the two marked routes on this synthetic field map.",
+            "classes": [
+              "dtb-qualification-shared-ink"
+            ],
+            "activeselector": "dtb-qualification-shared-ink"
+          },
+          "depth": 2
+        },
+        {
+          "id": 7,
+          "name": "ct_image",
+          "options": {
+            "ct_id": 7,
+            "ct_parent": 2,
+            "selector": "image-7-778",
+            "original": {
+              "image_type": "2",
+              "attachment_size": "full",
+              "attachment_id": 780,
+              "attachment_height": 192,
+              "attachment_width": 320,
+              "attachment_url": "https://oxygen.example.test/wp-content/uploads/oxygen-synthetic-field-map.png",
+              "alt": "Synthetic field map with two marked routes"
+            },
+            "nicename": "Image (#7)",
+            "activeselector": false
+          },
+          "depth": 2
+        }
+      ]
+    }
+  ],
+  "meta_keys": []
+}

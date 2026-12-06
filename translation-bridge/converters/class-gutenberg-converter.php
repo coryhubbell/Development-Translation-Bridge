@@ -20,6 +20,7 @@ use DEVTB\TranslationBridge\Core\DEVTB_Converter_Interface;
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
 use DEVTB\TranslationBridge\Utils\DEVTB_HTML_Helper;
 use DEVTB\TranslationBridge\Utils\DEVTB_Portable_Markup;
+use DEVTB\TranslationBridge\Utils\DEVTB_Responsive_Helper;
 
 /**
  * Class DEVTB_Gutenberg_Converter
@@ -53,7 +54,8 @@ class DEVTB_Gutenberg_Converter implements DEVTB_Converter_Interface {
 			$components = [ $component ];
 		}
 
-		$output = '';
+		$stylesheet = DEVTB_Responsive_Helper::oxygen_section_stylesheet( $components );
+		$output = $stylesheet !== '' ? "<!-- wp:html -->\n<style>\n$stylesheet\n</style>\n<!-- /wp:html -->\n\n" : '';
 
 		foreach ( $components as $comp ) {
 			if ( $comp instanceof DEVTB_Component ) {

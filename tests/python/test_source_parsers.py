@@ -5,6 +5,8 @@ universal element shape and ride the lossless transform path end to end.
 """
 
 import json
+from pathlib import Path
+import re
 
 import pytest
 
@@ -202,6 +204,59 @@ class TestOxygenSourceParser:
         out = TransformRegistry.get_transform("oxygen", "gutenberg")(doc.to_dict())
         assert "Oxygen Title" in out
         assert "wp:" in out
+
+    @pytest.mark.parametrize("target", ["bootstrap", "gutenberg"])
+    def test_native_classic_page_keeps_layout_classes_image_and_heading(self, target):
+        source = Path(__file__).parents[1] / "fixtures/oxygen/native-4.9.8-page.json"
+        doc = OxygenParser().parse_file(source).to_dict()
+        markup = TransformRegistry.get_transform("oxygen", target)(doc)
+        assert re.search(r'<h1 class="[^"]*dtb-qualification-shared-ink">Synthetic Field Station</h1>', markup)
+        assert re.search(r'<(?:p|div) class="dtb-qualification-shared-ink">Survey the two marked routes', markup)
+        assert 'src="https://oxygen.example.test/wp-content/uploads/oxygen-synthetic-field-map.png"' in markup
+        assert 'alt="Synthetic field map with two marked routes"' in markup
+        scope = re.search(r'\.(devtb-oxygen-padding-[a-f0-9]+)\{padding-top:56px\}', markup)
+        assert scope is not None
+        assert re.search(r'<(?:div|section)\b[^>]*class="[^"]*' + scope[1], markup)
+        assert "@media (max-width: 479px){." + scope[1] + "{padding-top:18px}}" in markup
+
+    def test_native_spacing_uses_declared_units_and_safe_values(self):
+        doc = OxygenParser().parse({
+            "name": "ct_section",
+            "options": {
+                "original": {"container-padding-left": "1.5", "container-padding-left-unit": "rem"},
+                "media": {
+                    "tablet": {"original": {"container-padding-left": "2%"}},
+                    "phone-portrait": {"original": {"container-padding-left": "18px;"}},
+                },
+            },
+        })
+        markup = TransformRegistry.get_transform("oxygen", "bootstrap")(doc.to_dict())
+        assert "{padding-left:1.5rem}" in markup
+        assert "@media (max-width: 991px)" in markup
+        assert "{padding-left:2%}" in markup
+        assert "@media (max-width: 479px)" not in markup
+
+    def test_explicit_heading_and_legacy_image_still_convert(self):
+        parser = OxygenParser()
+        heading = parser.parse({"name": "ct_headline", "options": {"original": {"tag": "h4"}}}).elements[0]
+        assert heading.settings["header_size"] == "h4"
+        image = parser.parse({
+            "name": "ct_image",
+            "options": {
+                "src": "images/legacy.png", "alt": "",
+                "original": {"attachment_url": "images/other.png", "alt": "Other"},
+            },
+        }).elements[0]
+        assert image.settings["image"] == {"url": "images/legacy.png", "alt": ""}
+
+        image = parser.parse({
+            "name": "ct_image",
+            "options": {"original": {
+                "image_type": "1", "image_url": "images/direct.png",
+                "attachment_url": "images/previous-selection.png",
+            }},
+        }).elements[0]
+        assert image.settings["image"]["url"] == "images/direct.png"
 
 
 # ---------------------------------------------------------------------------

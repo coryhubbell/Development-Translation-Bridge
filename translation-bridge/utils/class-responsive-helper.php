@@ -38,6 +38,8 @@
 
 namespace DEVTB\TranslationBridge\Utils;
 
+use DEVTB\TranslationBridge\Models\DEVTB_Component;
+
 if ( ! defined( 'ABSPATH' ) && ! defined( 'DEVTB_TESTING' ) && ! defined( 'DEVTB_CLI' ) ) {
 	exit;
 }
@@ -51,6 +53,87 @@ class DEVTB_Responsive_Helper {
 	 * Metadata key holding canonical responsive data on a component.
 	 */
 	public const METADATA_KEY = 'responsive';
+
+	/**
+	 * Return a selector class and safe CSS for Classic Oxygen section padding.
+	 *
+	 * @param array $responsive Canonical element responsive data.
+	 * @return array{string, string}
+	 */
+	public static function oxygen_section_padding( array $responsive ): array {
+		$rules = [];
+		$number = '(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)';
+		// Classic Oxygen applies these overrides below 992 and 480 pixels.
+		foreach ( [ 'desktop' => 0, 'tablet' => 991, 'phone' => 479 ] as $name => $width ) {
+			$original = $responsive['styles'][ $name ]['default'] ?? [];
+			if ( ! is_array( $original ) ) {
+				continue;
+			}
+			$declarations = [];
+			foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {
+				$prop = "container-padding-$side";
+				$value = $original[ $prop ] ?? null;
+				if ( ! is_string( $value ) && ! is_int( $value ) && ! is_float( $value ) ) {
+					continue;
+				}
+				$value = trim( (string) $value );
+				if ( preg_match( "/^$number$/D", $value ) ) {
+					$unit = $original[ "$prop-unit" ] ?? 'px';
+					$value .= is_string( $unit ) ? $unit : '';
+				}
+				if ( preg_match( "/^$number(?:px|em|rem|%|vw|vh|vmin|vmax|ch|ex|cm|mm|in|pc|pt)$/iD", $value ) ) {
+					$declarations[] = "padding-$side:$value";
+				}
+			}
+			if ( $declarations ) {
+				$rules[ $width ] = implode( ';', $declarations );
+			}
+		}
+		if ( ! $rules ) {
+			return [ '', '' ];
+		}
+
+		$signature = [];
+		foreach ( $rules as $width => $declarations ) {
+			$signature[] = "$width:$declarations";
+		}
+		$scope = 'devtb-oxygen-padding-' . substr( hash( 'sha256', implode( "\n", $signature ) ), 0, 16 );
+		$css = [];
+		foreach ( $rules as $width => $declarations ) {
+			$rule = '.' . $scope . '{' . $declarations . '}';
+			$css[] = $width ? "@media (max-width: {$width}px){" . $rule . '}' : $rule;
+		}
+		return [ $scope, implode( "\n", $css ) ];
+	}
+
+	/**
+	 * Collect deduplicated CSS for Oxygen section classes present in the output.
+	 *
+	 * @param DEVTB_Component[] $components Component tree.
+	 */
+	public static function oxygen_section_stylesheet( array $components ): string {
+		$rules = [];
+		$visit = static function ( $component ) use ( &$visit, &$rules ): void {
+			if ( ! $component instanceof DEVTB_Component ) {
+				return;
+			}
+			$classes = $component->get_attribute( '_site_style_class', '' );
+			$responsive = $component->metadata[ self::METADATA_KEY ] ?? null;
+			if ( is_string( $classes ) && str_contains( $classes, 'devtb-oxygen-padding-' ) && is_array( $responsive ) ) {
+				[ $scope, $css ] = self::oxygen_section_padding( $responsive );
+				if ( $scope && in_array( $scope, preg_split( '/\s+/', $classes ), true ) ) {
+					$rules[ $scope ] = $css;
+				}
+			}
+			foreach ( $component->children as $child ) {
+				$visit( $child );
+			}
+		};
+		foreach ( $components as $component ) {
+			$visit( $component );
+		}
+		return implode( "\n", $rules );
+	}
 
 	/**
 	 * Elementor breakpoint key ↔ canonical breakpoint.

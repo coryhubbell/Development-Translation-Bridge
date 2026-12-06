@@ -24,6 +24,7 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Union
 
+from translation_bridge.oxygen_spacing import section_padding
 from translation_bridge.parsers.universal import (
     UniversalDocument,
     UniversalElement,
@@ -238,20 +239,39 @@ class OxygenParser:
         options = element.get("options") if isinstance(element.get("options"), dict) else {}
         element_id = str(options.get("ct_id", element.get("id", "")))
 
-        responsive = self._canonicalize_media(options)
+        styles = self._styles_from_original(options)
+        responsive = self._canonicalize_media(options, styles)
+        classes = options.get("classes")
+        if isinstance(classes, str):
+            classes = classes.split()
+        class_names = []
+        if isinstance(classes, list):
+            class_names = [
+                value for value in classes
+                if isinstance(value, str) and re.fullmatch(r"[a-zA-Z_-][a-zA-Z0-9_-]*", value)
+            ]
+        if name == "ct_section":
+            section_responsive = responsive or {"styles": {"desktop": {"default": styles.copy()}}}
+            scope, _ = section_padding(section_responsive)
+            if scope:
+                responsive = section_responsive
+                class_names.append(scope)
+
+        if class_names:
+            styles["_site_style_class"] = " ".join(dict.fromkeys(class_names))
 
         if name in _CONTAINER_TYPES:
             return UniversalElement(
                 id=element_id,
                 el_type=_CONTAINER_TYPES[name],
-                settings=self._styles_from_original(options),
+                settings=styles,
                 is_inner=is_inner,
                 responsive=responsive,
             )
 
         widget_type = _WIDGET_TYPES.get(name, "text-editor")
         settings = self._widget_settings(name, widget_type, options)
-        settings.update(self._styles_from_original(options))
+        settings.update(styles)
 
         return UniversalElement(
             id=element_id,
@@ -265,11 +285,13 @@ class OxygenParser:
     def _widget_settings(self, name: str, widget_type: str, options: Dict[str, Any]) -> Dict[str, Any]:
         out: Dict[str, Any] = {}
         content = options.get("ct_content", "")
+        original = options.get("original")
+        original = original if isinstance(original, dict) else {}
 
         if widget_type == "heading":
             out["title"] = content or options.get("headline_text", "")
-            tag = str(options.get("tag", "h2"))
-            out["header_size"] = tag if re.fullmatch(r"h\d", tag) else "h2"
+            tag = str(options.get("tag") or original.get("tag") or "h1").lower()
+            out["header_size"] = tag if re.fullmatch(r"h[1-6]", tag) else "h2"
         elif widget_type == "text-editor":
             out["editor"] = content or options.get("text", "")
         elif widget_type == "button":
@@ -279,11 +301,19 @@ class OxygenParser:
                 if options.get("target") == "_blank":
                     out["link"]["is_external"] = "on"
         elif widget_type == "image":
-            out["image"] = {"url": options.get("src", "")}
-            if options.get("image_id") or options.get("attachment_id"):
-                out["image"]["id"] = options.get("image_id", options.get("attachment_id"))
-            if options.get("alt"):
-                out["image"]["alt"] = options["alt"]
+            attachment_url = original.get("attachment_url")
+            image_url = original.get("image_url")
+            native_urls = (attachment_url, image_url) if str(original.get("image_type")) == "2" else (image_url, attachment_url)
+            urls = (options.get("src"), *native_urls, original.get("src"))
+            url = next((value for value in urls if isinstance(value, str) and value.strip()), "")
+            alt = options.get("alt")
+            if alt is None:
+                alt = original.get("alt")
+            out["image"] = {"url": url}
+            if isinstance(alt, str):
+                out["image"]["alt"] = alt
+            if image_id := options.get("image_id") or options.get("attachment_id"):
+                out["image"]["id"] = image_id
         elif widget_type == "html":
             out["html"] = content or options.get("code", options.get("full_shortcode", ""))
         elif widget_type == "icon":
@@ -326,23 +356,23 @@ class OxygenParser:
             out[str(prop)] = value
         return out
 
-    def _canonicalize_media(self, options: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def _canonicalize_media(self, options: Dict[str, Any], desktop: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         media = options.get("media")
         if not isinstance(media, dict):
             return None
 
         canonical: Dict[str, Any] = {}
         for oxygen_key, breakpoint in _MEDIA_BREAKPOINTS.items():
-            original = (media.get(oxygen_key) or {}).get("original")
+            device = media.get(oxygen_key)
+            original = device.get("original") if isinstance(device, dict) else None
             if isinstance(original, dict) and original:
                 canonical[breakpoint] = {"default": self._normalize_units(original)}
 
         if not canonical:
             return None
 
-        base = self._styles_from_original(options)
-        if base:
-            canonical["desktop"] = {"default": base}
+        if desktop:
+            canonical["desktop"] = {"default": desktop.copy()}
 
         return {"styles": canonical}
 

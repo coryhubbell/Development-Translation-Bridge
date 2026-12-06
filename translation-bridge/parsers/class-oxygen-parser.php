@@ -402,6 +402,14 @@ class DEVTB_Oxygen_Parser implements DEVTB_Parser_Interface {
 
 		// Responsive overrides: options.media.<breakpoint>.original.
 		$canonical = $this->canonicalize_media( $options, $styles );
+		if ( $element_name === 'ct_section' ) {
+			$section_styles = $canonical ?? [ 'desktop' => [ 'default' => $styles ] ];
+			[ $scope ] = DEVTB_Responsive_Helper::oxygen_section_padding( [ 'styles' => $section_styles ] );
+			if ( $scope ) {
+				$canonical = $section_styles;
+				$attributes['_site_style_class'] = trim( ( $attributes['_site_style_class'] ?? '' ) . ' ' . $scope );
+			}
+		}
 		if ( $canonical !== null ) {
 			$metadata[ DEVTB_Responsive_Helper::METADATA_KEY ] = [ 'styles' => $canonical ];
 		}
@@ -552,6 +560,7 @@ class DEVTB_Oxygen_Parser implements DEVTB_Parser_Interface {
 	 */
 	private function normalize_options( string $element_name, array $options ): array {
 		$attributes = [];
+		$original = is_array( $options['original'] ?? null ) ? $options['original'] : [];
 
 		// Link URL.
 		if ( ! empty( $options['url'] ) ) {
@@ -564,20 +573,39 @@ class DEVTB_Oxygen_Parser implements DEVTB_Parser_Interface {
 			$attributes['target'] = $options['target'];
 		}
 
-		// Image source — direct src or media-library attachment.
-		if ( ! empty( $options['src'] ) ) {
+		// Image source — direct src or a native Media Library URL.
+		if ( $element_name === 'ct_image' ) {
+			$attachment_url = $original['attachment_url'] ?? null;
+			$image_url = $original['image_url'] ?? null;
+			$native_urls = in_array( $original['image_type'] ?? null, [ 2, '2' ], true )
+				? [ $attachment_url, $image_url ] : [ $image_url, $attachment_url ];
+			$urls = [ $options['src'] ?? null, ...$native_urls, $original['src'] ?? null ];
+			foreach ( $urls as $url ) {
+				if ( is_string( $url ) && trim( $url ) !== '' ) {
+					$attributes['src'] = $url;
+					break;
+				}
+			}
+			if ( ! isset( $attributes['src'] ) && ( ! empty( $options['image_id'] ) || ! empty( $options['attachment_id'] ) ) ) {
+				$attributes['attachment_id'] = $options['image_id'] ?? $options['attachment_id'];
+			}
+		} elseif ( ! empty( $options['src'] ) ) {
 			$attributes['src'] = $options['src'];
 		} elseif ( ! empty( $options['image_id'] ) || ! empty( $options['attachment_id'] ) ) {
 			$attributes['attachment_id'] = $options['image_id'] ?? $options['attachment_id'];
 		}
 
 		// Alt text.
-		if ( ! empty( $options['alt'] ) ) {
-			$attributes['alt'] = $options['alt'];
+		$alt = $options['alt'] ?? ( $element_name === 'ct_image' ? ( $original['alt'] ?? null ) : null );
+		if ( is_string( $alt ) ) {
+			$attributes['alt'] = $alt;
 		}
 
 		// Heading tag.
-		if ( ! empty( $options['tag'] ) && preg_match( '/h(\d)/', (string) $options['tag'], $matches ) ) {
+		if ( $element_name === 'ct_headline' ) {
+			$tag = ( $options['tag'] ?? '' ) ?: ( ( $original['tag'] ?? '' ) ?: 'h1' );
+			$attributes['level'] = is_string( $tag ) && preg_match( '/^h([1-6])$/iD', $tag, $matches ) ? (int) $matches[1] : 2;
+		} elseif ( ! empty( $options['tag'] ) && preg_match( '/h(\d)/', (string) $options['tag'], $matches ) ) {
 			$attributes['level'] = intval( $matches[1] );
 		}
 
@@ -602,9 +630,18 @@ class DEVTB_Oxygen_Parser implements DEVTB_Parser_Interface {
 		}
 
 		if ( ! empty( $options['classes'] ) ) {
-			$attributes['class'] = is_array( $options['classes'] )
-				? implode( ' ', $options['classes'] )
-				: $options['classes'];
+			$classes = $options['classes'];
+			if ( is_string( $classes ) ) {
+				$classes = preg_split( '/\s+/', $classes );
+			}
+			$classes = is_array( $classes ) ? array_filter(
+				$classes,
+				static fn( $value ) => is_string( $value ) && preg_match( '/^[a-zA-Z_-][a-zA-Z0-9_-]*$/D', $value )
+			) : [];
+			if ( $classes ) {
+				$attributes['class']             = implode( ' ', array_unique( $classes ) );
+				$attributes['_site_style_class'] = $attributes['class'];
+			}
 		}
 
 		if ( ! empty( $options['id'] ) && is_scalar( $options['id'] ) ) {

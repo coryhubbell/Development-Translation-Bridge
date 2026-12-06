@@ -24,6 +24,8 @@ Canonical WP serialization rules preserved from v4.2.0:
 
 from typing import Any, Dict, Iterable, List, Optional
 from html import escape
+
+from translation_bridge.oxygen_spacing import section_stylesheet
 import json
 import re
 
@@ -104,7 +106,12 @@ class GutenbergConverter:
 
     def convert(self, data: Any) -> str:
         """Convert Elementor data (dict, list, or single element) to Gutenberg block markup."""
-        return self._convert(data)
+        markup = self._convert(data)
+        elements = data.get("elements", [data]) if isinstance(data, dict) else data
+        stylesheet = section_stylesheet(elements) if isinstance(elements, list) else ""
+        if stylesheet:
+            return f"<!-- wp:html -->\n<style>\n{stylesheet}\n</style>\n<!-- /wp:html -->\n\n{markup}"
+        return markup
 
     def get_framework(self) -> str:
         return "gutenberg"
@@ -360,8 +367,12 @@ class GutenbergConverter:
             if caption
             else ""
         )
+        classes = "wp-block-image"
+        if site_class := settings.get("_site_style_class"):
+            attrs["className"] = " ".join(filter(None, (attrs.get("className"), site_class)))
+            classes += " " + escape(attrs["className"])
         html = (
-            f'<figure class="wp-block-image">'
+            f'<figure class="{classes}">'
             f'<img src="{escape(str(url))}" alt="{escape(str(alt))}"/>'
             f"{caption_html}</figure>"
         )

@@ -16,6 +16,7 @@
  */
 
 use PHPUnit\Framework\TestCase;
+use DEVTB\TranslationBridge\Core\DEVTB_Translator;
 use DEVTB\TranslationBridge\Parsers\DEVTB_Oxygen_Parser;
 use DEVTB\TranslationBridge\Converters\DEVTB_Oxygen_Converter;
 use DEVTB\TranslationBridge\Models\DEVTB_Component;
@@ -33,6 +34,45 @@ class OxygenClassicHardeningTest extends TestCase {
 
 	private function fixture(): string {
 		return file_get_contents( DEVTB_ROOT . '/tests/fixtures/oxygen/simple-page.json' );
+	}
+
+	public function testNativePageTranslatesLayoutClassesImageAndHeading(): void {
+		$source = file_get_contents( DEVTB_ROOT . '/tests/fixtures/oxygen/native-4.9.8-page.json' );
+		foreach ( [ 'bootstrap', 'gutenberg' ] as $target ) {
+			$markup = ( new DEVTB_Translator() )->translate( $source, 'oxygen', $target, [ 'cache' => false ] );
+			$this->assertIsString( $markup );
+			$this->assertMatchesRegularExpression( '/<h1 class="[^"]*dtb-qualification-shared-ink">Synthetic Field Station<\/h1>/', $markup );
+			$this->assertMatchesRegularExpression( '/<p class="dtb-qualification-shared-ink">Survey the two marked routes/', $markup );
+			$this->assertStringContainsString( 'src="https://oxygen.example.test/wp-content/uploads/oxygen-synthetic-field-map.png"', $markup );
+			$this->assertStringContainsString( 'alt="Synthetic field map with two marked routes"', $markup );
+			$this->assertSame( 1, preg_match( '/\.(devtb-oxygen-padding-[a-f0-9]+)\{padding-top:56px\}/', $markup, $scope ) );
+			$this->assertMatchesRegularExpression( '/<(?:div|section)\b[^>]*class="[^"]*' . $scope[1] . '/', $markup );
+			$this->assertStringContainsString( '@media (max-width: 479px){.' . $scope[1] . '{padding-top:18px}}', $markup );
+		}
+	}
+
+	public function testNativeSpacingValidatesLengthsAndPreservesUnits(): void {
+		$source = [
+			'name' => 'root',
+			'children' => [
+				[
+					'name' => 'ct_section',
+					'options' => [
+						'original' => [ 'container-padding-left' => '1.5', 'container-padding-left-unit' => 'rem' ],
+						'media' => [
+							'tablet' => [ 'original' => [ 'container-padding-left' => '2%' ] ],
+							'phone-portrait' => [ 'original' => [ 'container-padding-left' => '18px;' ] ],
+						],
+					],
+				],
+			],
+		];
+		$markup = ( new DEVTB_Translator() )->translate( $source, 'oxygen', 'bootstrap', [ 'cache' => false ] );
+		$this->assertIsString( $markup );
+		$this->assertStringContainsString( '{padding-left:1.5rem}', $markup );
+		$this->assertStringContainsString( '@media (max-width: 991px)', $markup );
+		$this->assertStringContainsString( '{padding-left:2%}', $markup );
+		$this->assertStringNotContainsString( '@media (max-width: 479px)', $markup );
 	}
 
 	// -----------------------------------------------------------------

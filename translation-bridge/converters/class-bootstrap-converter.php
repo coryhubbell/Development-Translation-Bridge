@@ -22,6 +22,7 @@ use DEVTB\TranslationBridge\Models\DEVTB_Component;
 use DEVTB\TranslationBridge\Utils\DEVTB_HTML_Helper;
 use DEVTB\TranslationBridge\Utils\DEVTB_Portable_Markup;
 use DEVTB\TranslationBridge\Utils\DEVTB_CSS_Helper;
+use DEVTB\TranslationBridge\Utils\DEVTB_Responsive_Helper;
 
 /**
  * Class DEVTB_Bootstrap_Converter
@@ -49,17 +50,16 @@ class DEVTB_Bootstrap_Converter implements DEVTB_Converter_Interface {
 	 * @return string Bootstrap HTML output.
 	 */
 	public function convert( $component ): string {
-		// Handle array of components
-		if ( is_array( $component ) ) {
-			$html_parts = [];
-			foreach ( $component as $comp ) {
-				$html_parts[] = $this->convert_component( $comp );
-			}
-			return implode( "\n", $html_parts );
+		$components = is_array( $component ) ? $component : [ $component ];
+		$html_parts = [];
+		$stylesheet = DEVTB_Responsive_Helper::oxygen_section_stylesheet( $components );
+		if ( $stylesheet !== '' ) {
+			$html_parts[] = "<style>\n$stylesheet\n</style>";
 		}
-
-		// Handle single component
-		return $this->convert_component( $component );
+		foreach ( $components as $comp ) {
+			$html_parts[] = $this->convert_component( $comp );
+		}
+		return implode( "\n", $html_parts );
 	}
 
 	/**

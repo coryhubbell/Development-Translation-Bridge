@@ -8,6 +8,8 @@ Preserves styling, typography, flexbox layouts, and responsive settings.
 from typing import Any, Dict, List, Optional
 from html import escape
 
+from translation_bridge.oxygen_spacing import section_stylesheet
+
 
 # Upstream framework version this converter is calibrated against.
 TARGET_CMS_VERSION: str = "5.3.9"
@@ -194,6 +196,9 @@ class BootstrapConverter:
             "</head>",
             "<body>",
         ]
+
+        if stylesheet := section_stylesheet(elements):
+            html_parts.insert(-2, f"<style>\n{stylesheet}\n</style>")
 
         # Convert each top-level element
         for element in elements:
@@ -632,6 +637,8 @@ class BootstrapConverter:
         classes = ["img-fluid"]
         if align == "center":
             classes.append("d-block mx-auto")
+        if site_class := settings.get("_site_style_class"):
+            classes.append(escape(site_class))
 
         class_attr = " ".join(classes)
 
