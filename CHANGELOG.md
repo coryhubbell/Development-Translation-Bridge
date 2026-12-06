@@ -9,6 +9,16 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 ## [Unreleased]
 
+## [5.6.6]
+
+### Fixed
+
+- Preserve supported Beaver Builder row and column padding in native site
+  exports, including desktop values and responsive overrides at Beaver's
+  default breakpoints. Flag unsupported values for review.
+- Preserve paragraph structure, inline emphasis and links, and image alt text
+  when converting standalone Gutenberg block markup to Bootstrap.
+
 ## [5.6.5]
 
 ### Fixed
@@ -680,7 +690,8 @@ Kadence + Thrive converters and CMS re-association. Full notes:
   DIVI, Elementor, Avada Fusion, and Bricks (20 translation pairs).
   Full notes: [RELEASE_NOTES_V3.0.0.md](RELEASE_NOTES_V3.0.0.md).
 
-[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.5...HEAD
+[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.6...HEAD
+[5.6.6]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.5...v5.6.6
 [5.6.5]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.4...v5.6.5
 [5.6.4]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.3...v5.6.4
 [5.6.3]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.2...v5.6.3

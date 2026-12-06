@@ -7,7 +7,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage Core
- * @version    5.6.5
+ * @version    5.6.6
  */
 
 // Prevent direct access.
