@@ -9,6 +9,21 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 ## [Unreleased]
 
+## [5.6.10]
+
+### Added
+
+- Convert Breakdance 3.0.3 layout JSON and WordPress WXR to Bootstrap or
+  Gutenberg with the standalone converter. Preserve supported headings,
+  rich text, images, and responsive section spacing.
+
+### Fixed
+
+- Show supported Breakdance content in generic WordPress WXR previews and
+  report unreadable metadata and mixed WordPress content for review.
+- Preserve the original WXR in WordPress restore packages and remap supported
+  Breakdance image references to the destination library when media is supplied.
+
 ## [5.6.9]
 
 ### Added

@@ -109,6 +109,7 @@ versions have their own coverage.
 | `bricks` | Template JSON | Global Export ZIP or publisher ZIP with route CSV in WordPress or the CLI |
 | `kadence` | Block markup or WordPress pattern JSON | ZIP collection in WordPress or files and directories in the CLI |
 | `beaver-builder` | Beaver Builder and Themer layout data | WordPress WXR and native DAT in WordPress or the CLI |
+| `breakdance` | Breakdance 3.0.3 saved layout or post-meta JSON | WordPress WXR with Breakdance metadata in the CLI |
 | `wpbakery` | WPBakery shortcodes | WordPress WXR in WordPress or the CLI |
 | `oxygen` | Classic Oxygen JSON, including legacy `ct_*` elements | Page conversion |
 | `oxygen-6` | Native page JSON | Page JSON in WordPress. WordPress WXR requires the CLI. |

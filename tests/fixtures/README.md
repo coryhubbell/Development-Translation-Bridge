@@ -17,6 +17,7 @@ This directory contains representative test fixtures for the supported page buil
 | WPBakery | `wpbakery/simple-page.txt` | Shortcodes | WPBakery/Visual Composer shortcodes |
 | WPBakery responsive export | `wpbakery/responsive-wxr.xml` | WXR | Synthetic coverage of generated per-device CSS, custom viewport widths, and internal links |
 | Beaver Builder | `beaver-builder/simple-page.dat` | Serialized PHP | Beaver Builder module data |
+| Breakdance 3.0.3 | `breakdance/breakdance-3.0.3-layout.json`, `breakdance/breakdance-3.0.3-wordpress.xml` | JSON and WXR | Matching synthetic page from WordPress 7.1.5, with a separate local PNG for media restore. The committed WXR has export-only whitespace trimmed. |
 | Oxygen | `oxygen/simple-page.json` | JSON | Oxygen Builder JSON structure |
 | Bricks | `bricks/simple-page.json` | JSON | Bricks Builder JSON format |
 | Avada | `avada/simple-page.txt` | Shortcodes | Avada Fusion Builder shortcodes |

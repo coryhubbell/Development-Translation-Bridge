@@ -6,7 +6,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage Admin
- * @version    5.6.9
+ * @version    5.6.10
  */
 
 class DEVTB_Visual_Interface {
@@ -294,7 +294,7 @@ class DEVTB_Visual_Interface {
 					'userId'    => get_current_user_id(),
 					'siteUrl'   => get_site_url(),
 					'adminUrl'  => admin_url(),
-					'version'   => defined( 'DEVTB_THEME_VERSION' ) ? DEVTB_THEME_VERSION : '5.6.9',
+					'version'   => defined( 'DEVTB_THEME_VERSION' ) ? DEVTB_THEME_VERSION : '5.6.10',
 				] ); ?>;
 			</script>
 
