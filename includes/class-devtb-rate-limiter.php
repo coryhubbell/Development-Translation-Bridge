@@ -6,7 +6,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage API
- * @version    5.6.3
+ * @version    5.6.4
  */
 
 class DEVTB_Rate_Limiter {

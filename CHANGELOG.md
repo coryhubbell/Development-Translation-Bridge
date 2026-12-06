@@ -9,6 +9,16 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 ## [Unreleased]
 
+## [5.6.4]
+
+### Fixed
+
+- Preserve Kadence heading alignment at the default desktop, tablet, and
+  mobile sizes in native site imports.
+- Carry exported solid button colors and supply Kadence's default colors when
+  the pattern lacks portable color values.
+- Retain the paragraph element for Kadence body copy in Bootstrap previews.
+
 ## [5.6.3]
 
 ### Fixed
@@ -662,7 +672,8 @@ Kadence + Thrive converters and CMS re-association. Full notes:
   DIVI, Elementor, Avada Fusion, and Bricks (20 translation pairs).
   Full notes: [RELEASE_NOTES_V3.0.0.md](RELEASE_NOTES_V3.0.0.md).
 
-[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.3...HEAD
+[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.4...HEAD
+[5.6.4]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.3...v5.6.4
 [5.6.3]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.2...v5.6.3
 [5.6.2]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.1...v5.6.2
 [5.5.0]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.4.0...v5.5.0
