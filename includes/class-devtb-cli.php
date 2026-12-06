@@ -6,7 +6,7 @@
  *
  * @package    DevelopmentTranslation_Bridge
  * @subpackage CLI
- * @version    5.6.7
+ * @version    5.6.8
  */
 
 class DEVTB_CLI {

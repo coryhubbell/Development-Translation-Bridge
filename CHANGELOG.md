@@ -9,6 +9,17 @@ Detailed notes for major releases live in `RELEASE_NOTES_V*.md` and on
 
 ## [Unreleased]
 
+## [5.6.8]
+
+### Fixed
+
+- Resolve Elementor Website Template exports with WordPress Plain permalinks
+  in both the standalone and WordPress converters. Use the source ID to keep
+  pages and posts with identical titles on separate routes.
+- Map WordPress query-based links to the appropriate Bootstrap output and retain
+  unrelated query parameters and fragments. Offline packages include redirects
+  for the original Plain URLs.
+
 ## [5.6.7]
 
 ### Added
@@ -703,7 +714,8 @@ Kadence + Thrive converters and CMS re-association. Full notes:
   DIVI, Elementor, Avada Fusion, and Bricks (20 translation pairs).
   Full notes: [RELEASE_NOTES_V3.0.0.md](RELEASE_NOTES_V3.0.0.md).
 
-[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.7...HEAD
+[Unreleased]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.8...HEAD
+[5.6.8]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.7...v5.6.8
 [5.6.7]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.6...v5.6.7
 [5.6.6]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.5...v5.6.6
 [5.6.5]: https://github.com/coryhubbell/Development-Translation-Bridge/compare/v5.6.4...v5.6.5

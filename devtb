@@ -6,7 +6,7 @@
 #   - transform, transform-all, transform-site, analyze → Python engine
 #   - list-frameworks, validate → PHP engine (WordPress runtime utilities)
 #
-# Version: 5.6.7
+# Version: 5.6.8
 # =============================================================================
 
 set -e
@@ -22,7 +22,7 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # Version
-VERSION="5.6.7"
+VERSION="5.6.8"
 
 # Show version
 show_version() {
