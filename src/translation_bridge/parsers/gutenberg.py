@@ -10,10 +10,13 @@ widgets so nothing is silently dropped.
 
 from __future__ import annotations
 
+from html import escape, unescape
+from html.parser import HTMLParser
 import re
 from typing import Any, Dict, List, Optional, Union
 
 from translation_bridge.parsers.blocks import parse_block_markup, strip_tags
+from translation_bridge.parsers.portable_markup import has_active_markup, portable_url
 from translation_bridge.parsers.universal import (
     UniversalDocument,
     UniversalElement,
@@ -32,10 +35,28 @@ _CONTAINER_TYPES = {
 }
 
 _HEADING_RE = re.compile(r"<h([1-6])[^>]*>(.*?)</h[1-6]>", re.S)
-_IMG_RE = re.compile(r'<img[^>]*src="([^"]*)"[^>]*?(?:alt="([^"]*)")?[^>]*/?>', re.S)
+_PARAGRAPH_RE = re.compile(r"""<p\b(?:[^>"']|"[^"]*"|'[^']*')*>(.*?)</p\s*>""", re.I | re.S)
 _LINK_RE = re.compile(r'<a[^>]*href="([^"]*)"[^>]*>(.*?)</a>', re.S)
 _CITE_RE = re.compile(r"<cite[^>]*>(.*?)</cite>", re.S)
 _LIST_ITEM_RE = re.compile(r"<li[^>]*>(.*?)</li>", re.S)
+
+
+class _ImageAttributes(HTMLParser):
+    def __init__(self, markup: str) -> None:
+        super().__init__()
+        self.images = []
+        self.feed(markup)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "img":
+            self.images.append(dict(attrs))
+
+
+def _image_settings(attrs, image):
+    url = portable_url(attrs.get("url")) or portable_url(image.get("src"))
+    alt = image.get("alt", attrs.get("alt"))
+    return {"url": url, "alt": alt if isinstance(alt, str) else ""}
 
 
 @ParserRegistry.register(
@@ -114,7 +135,13 @@ class GutenbergParser:
             settings["header_size"] = f"h{level}"
         elif name == "core/paragraph":
             widget_type = "text-editor"
-            settings["editor"] = strip_tags(inner_html)
+            paragraph = _PARAGRAPH_RE.fullmatch(inner_html)
+            body = paragraph.group(1) if paragraph else ""
+            if paragraph and not has_active_markup(body):
+                settings["editor"] = body
+            else:
+                settings["editor"] = escape(unescape(strip_tags(inner_html)), quote=False)
+            settings["_html_tag"] = "p"
         elif name == "core/button":
             widget_type = "button"
             link = _LINK_RE.search(inner_html)
@@ -124,11 +151,8 @@ class GutenbergParser:
                 settings["link"] = {"url": url}
         elif name == "core/image":
             widget_type = "image"
-            match = _IMG_RE.search(inner_html)
-            settings["image"] = {"url": attrs.get("url") or (match.group(1) if match else "")}
-            alt = match.group(2) if match and match.group(2) else attrs.get("alt")
-            if alt:
-                settings["image"]["alt"] = alt
+            images = _ImageAttributes(inner_html).images
+            settings["image"] = _image_settings(attrs, images[0] if images else {})
         elif name == "core/quote":
             widget_type = "testimonial"
             cite = _CITE_RE.search(inner_html)
@@ -151,8 +175,8 @@ class GutenbergParser:
         elif name == "core/gallery":
             widget_type = "image-gallery"
             settings["wp_gallery"] = [
-                {"url": match.group(1), "alt": match.group(2) or ""}
-                for match in _IMG_RE.finditer(inner_html)
+                image for embedded in _ImageAttributes(inner_html).images
+                if (image := _image_settings({}, embedded))["url"]
             ]
         elif name == "core/video":
             widget_type = "video"

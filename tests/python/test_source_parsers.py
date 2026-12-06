@@ -509,6 +509,38 @@ class TestGutenbergSourceParser:
         text = elementor if isinstance(elementor, str) else json.dumps(elementor)
         assert "GB Title" in text
 
+    def test_native_rich_paragraph_and_image_alt_survive_bootstrap(self):
+        from translation_bridge.parsers.gutenberg import GutenbergParser
+
+        markup = (
+            '<!-- wp:paragraph --><p class="first">Check <strong>the <em>green</em> zone</strong>'
+            ' &amp; <a href="/field?note=1&amp;page=2">field notes</a>.</p><!-- /wp:paragraph -->'
+            '<!-- wp:image {"id":42,"sizeSlug":"full"} --><figure class="wp-block-image">'
+            '<img class="wp-image-42" src="/map.png" alt="Map &amp; key &quot;A&quot;"/></figure><!-- /wp:image -->'
+            '<!-- wp:image {"url":"/fallback.png","alt":"Fallback"} --><img alt=\'\' src=\'/map.png\'><!-- /wp:image -->'
+            '<!-- wp:image {"url":"/metadata.png","alt":"Metadata"} /-->'
+            '<!-- wp:gallery --><figure><img alt="First" src="one.png">'
+            '<img src=\'two.png\' alt=\'Second\' /></figure><!-- /wp:gallery -->'
+        )
+        elements = GutenbergParser().parse(markup).to_dict()
+        output = TransformRegistry.get_transform("gutenberg", "bootstrap")(elements)
+        assert ('<p>Check <strong>the <em>green</em> zone</strong>'
+                ' &amp; <a href="/field?note=1&amp;page=2">field notes</a>.</p>') in output
+        assert 'src="/map.png" alt="Map &amp; key &quot;A&quot;"' in output
+        assert 'src="/fallback.png" alt=""' in output
+        assert 'src="/metadata.png" alt="Metadata"' in output
+        gallery = elements["elements"][-1]["settings"]["wp_gallery"]
+        assert gallery == [{"url": "one.png", "alt": "First"}, {"url": "two.png", "alt": "Second"}]
+
+    def test_paragraph_keeps_text_when_markup_requires_review(self):
+        from translation_bridge.parsers.gutenberg import GutenbergParser
+
+        markup = '<!-- wp:paragraph --><p>Field &amp; notes <a ping="/tracking" href="/notes">more</a></p><!-- /wp:paragraph -->'
+        doc = GutenbergParser().parse(markup).to_dict()
+        output = TransformRegistry.get_transform("gutenberg", "bootstrap")(doc)
+        assert "<p>Field &amp; notes more</p>" in output
+        assert "ping=" not in output
+
 
 class TestTranche2Wiring:
     def test_parsers_registered(self):

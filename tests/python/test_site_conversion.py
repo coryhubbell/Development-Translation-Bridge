@@ -11,6 +11,7 @@ Tests cover:
 
 import json
 import pytest
+import re
 import subprocess
 import sys
 import tempfile
@@ -1729,6 +1730,52 @@ def test_beaver_rejects_non_data_objects_before_publishing(tmp_path):
     assert result.returncode == 1
     assert "Unsupported class in PHP serialization" in result.stdout + result.stderr
     assert not output.exists()
+
+
+@pytest.mark.parametrize("target", ["bootstrap", "gutenberg"])
+def test_beaver_preserves_scoped_row_and_column_padding(tmp_path, target):
+    fixture = tmp_path / "beaver-padding.json"
+    fixture.write_text(json.dumps([
+        {"node": "row", "type": "row", "settings": {
+            "padding_top": "44", "padding_left": "16",
+            "padding_top_large": "36",
+            "padding_top_medium": "26", "padding_right_medium": "0",
+            "padding_top_responsive": "14",
+            "padding_bottom_responsive": "1.5", "padding_responsive_unit": "em",
+        }},
+        {"node": "group", "type": "column-group", "parent": "row", "settings": {}},
+        {"node": "column", "type": "column", "parent": "group", "settings": {
+            "padding_bottom": "8",
+            "padding_left_medium": "3; color:red",
+        }},
+        {"node": "heading", "type": "module", "parent": "column",
+         "settings": {"type": "heading", "heading": "Beaver padding"}},
+        {"node": "untouched", "type": "row", "settings": {"padding_top": ""}},
+    ]))
+    out = tmp_path / "result"
+    result = run_site("beaver-builder", target, fixture, out)
+    assert result.returncode == 0, result.stdout + result.stderr
+    page = json.loads((out / "site-manifest.json").read_text())["pages"][0]
+    markup = (out / page["output"]).read_text()
+    classes = re.findall(r'\bclass="[^"]*\b(devtb-beaver-padding-[a-f0-9]+)[^"]*"', markup)
+    row, column = classes
+    assert f".{row}{{padding-top:44px;padding-left:16px}}" in markup
+    assert f"@media (max-width: 1200px){{.{row}{{padding-top:36px}}}}" in markup
+    assert f"@media (max-width: 992px){{.{row}{{padding-top:26px;padding-right:0px}}}}" in markup
+    assert f"@media (max-width: 768px){{.{row}{{padding-top:14em;padding-bottom:1.5em}}}}" in markup
+    assert markup.index("max-width: 1200px") < markup.index("max-width: 992px") < markup.index("max-width: 768px")
+    assert f".{column}{{padding-bottom:8px}}" in markup
+    assert "color:red" not in markup
+    assert "Beaver padding</h2>" in markup
+    assert page["style_delivery"] == "embedded"
+    preflight = json.loads((out / "preflight.json").read_text())
+    assert preflight["pages"][0]["media_queries"] == [
+        "(max-width: 1200px)", "(max-width: 992px)", "(max-width: 768px)",
+    ]
+    assert preflight["pages"][0]["rebuild"] == [{
+        "type": "padding", "node": "column", "fields": ["padding_left_medium"],
+        "reason": "Reapply unsupported Beaver padding values",
+    }]
 
 
 @pytest.mark.parametrize("target", ["gutenberg", "bootstrap"])

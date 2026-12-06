@@ -9,8 +9,10 @@ by ``position``.
 
 from __future__ import annotations
 
+from hashlib import sha256
 from html import escape
 import json
+import re
 from typing import Any, Dict, List, Optional, Union
 
 from translation_bridge.parsers.portable_markup import portable_url
@@ -29,6 +31,12 @@ _STRUCTURAL_TYPES = {
     "column-group": "container",
     "column": "column",
 }
+
+# Site-wide breakpoint options are stored separately from native page and template exports.
+_PADDING_BREAKPOINTS = (("", 0), ("_large", 1200), ("_medium", 992), ("_responsive", 768))
+_PADDING_SIDES = ("top", "right", "bottom", "left")
+_PADDING_NUMBER = re.compile(r"(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)")
+_PADDING_UNITS = {"px", "em", "rem", "%", "vw", "vh"}
 
 _MODULE_TYPES = {
     "heading": "heading",
@@ -79,6 +87,38 @@ def photo_url(settings):
     if settings.get("photo_source") == "url":
         return settings.get("photo_url") or settings.get("photo_src", "")
     return settings.get("photo_src") or settings.get("photo_url", "")
+
+
+def padding_style(settings):
+    """Return a scoped stylesheet for portable row and column padding."""
+    rules = []
+    unsupported = []
+    for suffix, width in _PADDING_BREAKPOINTS:
+        unit = settings.get(f"padding{suffix}_unit", "px")
+        declarations = []
+        for side in _PADDING_SIDES:
+            field = f"padding_{side}{suffix}"
+            value = settings.get(field)
+            if value is None or value == "":
+                continue
+            value = str(value).strip()
+            if isinstance(unit, str) and unit in _PADDING_UNITS and _PADDING_NUMBER.fullmatch(value):
+                declarations.append(f"padding-{side}:{value}{unit}")
+            else:
+                unsupported.append(field)
+        if declarations:
+            rules.append((width, ";".join(declarations)))
+    if not rules:
+        return "", {}, unsupported
+
+    signature = "\n".join(f"{width}:{body}" for width, body in rules)
+    scope = "devtb-beaver-padding-" + sha256(signature.encode()).hexdigest()[:16]
+    stylesheet = {}
+    for width, body in rules:
+        query = f"(max-width: {width}px)" if width else ""
+        rule = f".{scope}{{{body}}}"
+        stylesheet[query] = f"@media {query}{{{rule}}}" if query else rule
+    return scope, stylesheet, unsupported
 
 
 def _linked_html(content, href, target="", nofollow=""):
@@ -145,6 +185,10 @@ class BeaverParser:
             )
             if self.portable and node_type == "column-group":
                 element.settings["_layout_grid"] = True
+            if self.portable and node_type in {"row", "column"}:
+                scope, _, _ = padding_style(settings)
+                if scope:
+                    element.settings["_site_style_class"] = scope
             if node_type == "column":
                 try:
                     size = float(settings.get("size", 100))
@@ -220,8 +264,6 @@ class BeaverParser:
             tag = str(settings.get("tag", "h2"))
             out["header_size"] = tag if tag in _HEADING_TAGS else "h2"
         elif widget_type == "text-editor":
-            import re
-
             out["editor"] = re.sub(r"<[^>]+>", "", str(settings.get("text", ""))).strip()
         elif widget_type == "button":
             out["text"] = str(settings.get("text", ""))

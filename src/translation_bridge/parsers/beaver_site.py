@@ -7,7 +7,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 from ..site_migration import ContentInventory, SiteExport, SitePage, slugify
-from .beaver import BeaverParser, beaver_nodes, node_settings, photo_url
+from .beaver import BeaverParser, beaver_nodes, node_settings, padding_style, photo_url
 from .portable_markup import has_active_markup, portable_url
 from .php_serialized import read_php_data
 from .wordpress_export import attachment_urls, post_meta, read_wxr
@@ -45,6 +45,8 @@ def _page(member, source_id, title, route, kind, data, *, url="", media=None, se
     counts = {"headings": 0, "links": 0, "images": 0}
     rebuild = []
     portable = []
+    stylesheet = {}
+    media_queries = {}
     for node in nodes:
         fields = dict(node_settings(node))
         node_id = str(node["node"])
@@ -79,6 +81,16 @@ def _page(member, source_id, title, route, kind, data, *, url="", media=None, se
                     fields.update(type="html", html=f"<pre>{escape(_replace_dynamic_shortcodes(markup))}</pre>")
                     rebuild.append({"type": "custom-html", "node": node_id,
                                     "reason": "Review active markup preserved as escaped source"})
+
+        if node.get("type") in {"row", "column"}:
+            _, rules, unsupported = padding_style(fields)
+            for query, rule in rules.items():
+                stylesheet[rule] = None
+                if query:
+                    media_queries[query] = None
+            if unsupported:
+                rebuild.append({"type": "padding", "node": node_id, "fields": unsupported,
+                                "reason": "Reapply unsupported Beaver padding values"})
 
         connections = fields.get("connections")
         connected = {key: value for key, value in connections.items() if value} if isinstance(connections, dict) else {}
@@ -117,6 +129,7 @@ def _page(member, source_id, title, route, kind, data, *, url="", media=None, se
     return SitePage(
         id=source_id, title=title, kind=kind, member=member, route=route, document=document,
         source_url=url, source_counts=counts, rebuild=rebuild, placement=placement,
+        stylesheet="\n".join(stylesheet), media_queries=list(media_queries),
     )
 
 
@@ -220,5 +233,5 @@ def load_beaver_site(path: Path) -> SiteExport:
     }[path.suffix.lower()]
     return SiteExport("beaver-builder", format_name, pages, issues=[{
         "type": "site-styles",
-        "reason": "Review Beaver theme styling, global design settings and responsive overrides on the destination",
+        "reason": "Review Beaver theme styling and global settings. Verify custom breakpoints against the converted CSS.",
     }])
