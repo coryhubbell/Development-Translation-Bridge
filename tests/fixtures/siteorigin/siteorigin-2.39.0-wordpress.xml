@@ -1,0 +1,102 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:wp="http://wordpress.org/export/1.2/" version="2.0">
+
+<channel>
+	<title>Synthetic Qualification</title>
+	<link>https://fixture.test</link>
+	<description />
+	<pubDate>Sun, 06 Dec 2026 16:43:38 +0000</pubDate>
+	<language>en-US</language>
+	<wp:wxr_version>1.2</wp:wxr_version>
+	<wp:base_site_url>https://fixture.test</wp:base_site_url>
+	<wp:base_blog_url>https://fixture.test</wp:base_blog_url>
+
+		<wp:author><wp:author_id>1</wp:author_id><wp:author_login>qualification</wp:author_login><wp:author_email>qualification@example.test</wp:author_email><wp:author_display_name>qualification</wp:author_display_name><wp:author_first_name /><wp:author_last_name /></wp:author>
+
+		<wp:category>
+		<wp:term_id>1</wp:term_id>
+		<wp:category_nicename>uncategorized</wp:category_nicename>
+		<wp:category_parent />
+		<wp:cat_name>Uncategorized</wp:cat_name>
+	</wp:category>
+				<wp:term>
+		<wp:term_id>1</wp:term_id>
+		<wp:term_taxonomy>category</wp:term_taxonomy>
+		<wp:term_slug>uncategorized</wp:term_slug>
+		<wp:term_parent />
+		<wp:term_name>Uncategorized</wp:term_name>
+	</wp:term>
+
+	<generator>https://wordpress.org/?v=7.1.5</generator>
+
+		<item>
+		<title>Synthetic SiteOrigin Guide</title>
+		<link>https://fixture.test/?page_id=4</link>
+		<pubDate>Sun, 06 Dec 2026 16:43:33 +0000</pubDate>
+		<dc:creator>qualification</dc:creator>
+		<guid isPermaLink="false">https://fixture.test/?page_id=4</guid>
+		<description />
+		<content:encoded>&lt;div id="pl-4"  class="panel-layout" &gt;&lt;div id="pg-4-0"  class="panel-grid panel-has-style"  data-style="{&amp;quot;class&amp;quot;:&amp;quot;synthetic-survey-row&amp;quot;,&amp;quot;padding&amp;quot;:&amp;quot;42px 20px 12px 20px&amp;quot;,&amp;quot;tablet_padding&amp;quot;:&amp;quot;28px 16px 12px 16px&amp;quot;,&amp;quot;mobile_padding&amp;quot;:&amp;quot;14px 10px 10px 10px&amp;quot;,&amp;quot;full_height&amp;quot;:&amp;quot;&amp;quot;}" &gt;&lt;div class="synthetic-survey-row panel-row-style panel-row-style-for-4-0" &gt;&lt;div id="pgc-4-0-0"  class="panel-grid-cell"  data-weight="0.6" &gt;&lt;div id="panel-4-0-0-0" class="so-panel widget widget_custom_html panel-first-child panel-last-child" data-index="0" &gt;[siteorigin_widget class="WP_Widget_Custom_HTML"]&lt;input type="hidden" value="{&amp;quot;instance&amp;quot;:{&amp;quot;title&amp;quot;:&amp;quot;&amp;quot;,&amp;quot;content&amp;quot;:&amp;quot;&amp;lt;h2&amp;gt;Map survey&amp;lt;/h2&amp;gt;&amp;lt;p&amp;gt;Read the &amp;lt;strong&amp;gt;field notes&amp;lt;/strong&amp;gt; and &amp;lt;a href=&amp;quot;https://example.test/guide/&amp;quot;&amp;gt;survey guide&amp;lt;/a&amp;gt;.&amp;lt;/p&amp;gt;&amp;quot;,&amp;quot;so_sidebar_emulator_id&amp;quot;:&amp;quot;custom_html-410000&amp;quot;,&amp;quot;option_name&amp;quot;:&amp;quot;widget_custom_html&amp;quot;},&amp;quot;args&amp;quot;:{&amp;quot;before_widget&amp;quot;:&amp;quot;&amp;lt;div id=&amp;quot;panel-4-0-0-0&amp;quot; class=&amp;quot;so-panel widget widget_custom_html panel-first-child panel-last-child&amp;quot; data-index=&amp;quot;0&amp;quot; &amp;gt;&amp;quot;,&amp;quot;after_widget&amp;quot;:&amp;quot;&amp;lt;/div&amp;gt;&amp;quot;,&amp;quot;before_title&amp;quot;:&amp;quot;&amp;lt;h3 class=&amp;quot;widget-title&amp;quot;&amp;gt;&amp;quot;,&amp;quot;after_title&amp;quot;:&amp;quot;&amp;lt;/h3&amp;gt;&amp;quot;,&amp;quot;widget_id&amp;quot;:&amp;quot;widget-0-0-0&amp;quot;}}" /&gt;[/siteorigin_widget]&lt;/div&gt;&lt;/div&gt;&lt;div id="pgc-4-0-1"  class="panel-grid-cell"  data-weight="0.4" &gt;&lt;div id="panel-4-0-1-0" class="so-panel widget widget_custom_html panel-first-child panel-last-child" data-index="1" &gt;[siteorigin_widget class="WP_Widget_Custom_HTML"]&lt;input type="hidden" value="{&amp;quot;instance&amp;quot;:{&amp;quot;title&amp;quot;:&amp;quot;&amp;quot;,&amp;quot;content&amp;quot;:&amp;quot;&amp;lt;img width=&amp;quot;320&amp;quot; height=&amp;quot;192&amp;quot; src=&amp;quot;https://fixture.test/wp-content/uploads/2026/12/siteorigin-synthetic-map.png&amp;quot; class=&amp;quot;attachment-full size-full&amp;quot; alt=&amp;quot;Synthetic SiteOrigin field map&amp;quot; decoding=&amp;quot;async&amp;quot; loading=&amp;quot;lazy&amp;quot; srcset=&amp;quot;https://fixture.test/wp-content/uploads/2026/12/siteorigin-synthetic-map.png 320w, https://fixture.test/wp-content/uploads/2026/12/siteorigin-synthetic-map-300x180.png 300w&amp;quot; sizes=&amp;quot;auto, (max-width: 320px) 100vw, 320px&amp;quot; /&amp;gt;&amp;quot;,&amp;quot;so_sidebar_emulator_id&amp;quot;:&amp;quot;custom_html-410001&amp;quot;,&amp;quot;option_name&amp;quot;:&amp;quot;widget_custom_html&amp;quot;},&amp;quot;args&amp;quot;:{&amp;quot;before_widget&amp;quot;:&amp;quot;&amp;lt;div id=&amp;quot;panel-4-0-1-0&amp;quot; class=&amp;quot;so-panel widget widget_custom_html panel-first-child panel-last-child&amp;quot; data-index=&amp;quot;1&amp;quot; &amp;gt;&amp;quot;,&amp;quot;after_widget&amp;quot;:&amp;quot;&amp;lt;/div&amp;gt;&amp;quot;,&amp;quot;before_title&amp;quot;:&amp;quot;&amp;lt;h3 class=&amp;quot;widget-title&amp;quot;&amp;gt;&amp;quot;,&amp;quot;after_title&amp;quot;:&amp;quot;&amp;lt;/h3&amp;gt;&amp;quot;,&amp;quot;widget_id&amp;quot;:&amp;quot;widget-0-1-0&amp;quot;}}" /&gt;[/siteorigin_widget]&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;</content:encoded>
+		<excerpt:encoded />
+		<wp:post_id>4</wp:post_id>
+		<wp:post_date>2026-12-06 16:43:33</wp:post_date>
+		<wp:post_date_gmt>2026-12-06 16:43:33</wp:post_date_gmt>
+		<wp:post_modified>2026-12-06 16:43:33</wp:post_modified>
+		<wp:post_modified_gmt>2026-12-06 16:43:33</wp:post_modified_gmt>
+		<wp:comment_status>closed</wp:comment_status>
+		<wp:ping_status>closed</wp:ping_status>
+		<wp:post_name>synthetic-siteorigin-guide</wp:post_name>
+		<wp:status>publish</wp:status>
+		<wp:post_parent>0</wp:post_parent>
+		<wp:menu_order>0</wp:menu_order>
+		<wp:post_type>page</wp:post_type>
+		<wp:post_password />
+		<wp:is_sticky>0</wp:is_sticky>
+														<wp:postmeta>
+		<wp:meta_key>_siteorigin_fixture</wp:meta_key>
+		<wp:meta_value>synthetic</wp:meta_value>
+		</wp:postmeta>
+							<wp:postmeta>
+		<wp:meta_key>panels_data</wp:meta_key>
+		<wp:meta_value>a:3:{s:7:"widgets";a:2:{i:0;a:5:{s:5:"title";s:0:"";s:7:"content";s:123:"&lt;h2&gt;Map survey&lt;/h2&gt;&lt;p&gt;Read the &lt;strong&gt;field notes&lt;/strong&gt; and &lt;a href="https://example.test/guide/"&gt;survey guide&lt;/a&gt;.&lt;/p&gt;";s:11:"panels_info";a:6:{s:5:"class";s:21:"WP_Widget_Custom_HTML";s:4:"grid";i:0;s:4:"cell";i:0;s:2:"id";i:0;s:9:"widget_id";s:9:"fixture-0";s:5:"style";a:0:{}}s:22:"so_sidebar_emulator_id";s:18:"custom_html-410000";s:11:"option_name";s:18:"widget_custom_html";}i:1;a:5:{s:5:"title";s:0:"";s:7:"content";s:446:"&lt;img width="320" height="192" src="https://fixture.test/wp-content/uploads/2026/12/siteorigin-synthetic-map.png" class="attachment-full size-full" alt="Synthetic SiteOrigin field map" decoding="async" loading="lazy" srcset="https://fixture.test/wp-content/uploads/2026/12/siteorigin-synthetic-map.png 320w, https://fixture.test/wp-content/uploads/2026/12/siteorigin-synthetic-map-300x180.png 300w" sizes="auto, (max-width: 320px) 100vw, 320px" /&gt;";s:11:"panels_info";a:6:{s:5:"class";s:21:"WP_Widget_Custom_HTML";s:4:"grid";i:0;s:4:"cell";i:1;s:2:"id";i:1;s:9:"widget_id";s:9:"fixture-1";s:5:"style";a:0:{}}s:22:"so_sidebar_emulator_id";s:18:"custom_html-410001";s:11:"option_name";s:18:"widget_custom_html";}}s:5:"grids";a:1:{i:0;a:2:{s:5:"cells";i:2;s:5:"style";a:5:{s:5:"class";s:20:"synthetic-survey-row";s:7:"padding";s:19:"42px 20px 12px 20px";s:14:"tablet_padding";s:19:"28px 16px 12px 16px";s:14:"mobile_padding";s:19:"14px 10px 10px 10px";s:11:"full_height";s:0:"";}}}s:10:"grid_cells";a:2:{i:0;a:3:{s:4:"grid";i:0;s:6:"weight";d:0.6;s:5:"style";a:0:{}}i:1;a:3:{s:4:"grid";i:0;s:6:"weight";d:0.4;s:5:"style";a:0:{}}}}</wp:meta_value>
+		</wp:postmeta>
+							</item>
+					<item>
+		<title>Synthetic SiteOrigin Map</title>
+		<link>https://fixture.test/?attachment_id=5</link>
+		<pubDate>Sun, 06 Dec 2026 16:43:33 +0000</pubDate>
+		<dc:creator>qualification</dc:creator>
+		<guid isPermaLink="false">https://fixture.test/wp-content/uploads/2026/12/siteorigin-synthetic-map.png</guid>
+		<description />
+		<content:encoded />
+		<excerpt:encoded />
+		<wp:post_id>5</wp:post_id>
+		<wp:post_date>2026-12-06 16:43:33</wp:post_date>
+		<wp:post_date_gmt>2026-12-06 16:43:33</wp:post_date_gmt>
+		<wp:post_modified>2026-12-06 16:43:33</wp:post_modified>
+		<wp:post_modified_gmt>2026-12-06 16:43:33</wp:post_modified_gmt>
+		<wp:comment_status>open</wp:comment_status>
+		<wp:ping_status>closed</wp:ping_status>
+		<wp:post_name>synthetic-siteorigin-map</wp:post_name>
+		<wp:status>inherit</wp:status>
+		<wp:post_parent>4</wp:post_parent>
+		<wp:menu_order>0</wp:menu_order>
+		<wp:post_type>attachment</wp:post_type>
+		<wp:post_password />
+		<wp:is_sticky>0</wp:is_sticky>
+						<wp:attachment_url>https://fixture.test/wp-content/uploads/2026/12/siteorigin-synthetic-map.png</wp:attachment_url>
+											<wp:postmeta>
+		<wp:meta_key>_wp_attached_file</wp:meta_key>
+		<wp:meta_value>2026/12/siteorigin-synthetic-map.png</wp:meta_value>
+		</wp:postmeta>
+							<wp:postmeta>
+		<wp:meta_key>_wp_attachment_image_alt</wp:meta_key>
+		<wp:meta_value>Synthetic SiteOrigin field map</wp:meta_value>
+		</wp:postmeta>
+							<wp:postmeta>
+		<wp:meta_key>_wp_attachment_metadata</wp:meta_key>
+		<wp:meta_value>a:6:{s:5:"width";i:320;s:6:"height";i:192;s:4:"file";s:36:"2026/12/siteorigin-synthetic-map.png";s:8:"filesize";i:1539;s:5:"sizes";a:2:{s:6:"medium";a:5:{s:4:"file";s:36:"siteorigin-synthetic-map-300x180.png";s:5:"width";i:300;s:6:"height";i:180;s:9:"mime-type";s:9:"image/png";s:8:"filesize";i:7934;}s:9:"thumbnail";a:5:{s:4:"file";s:36:"siteorigin-synthetic-map-150x150.png";s:5:"width";i:150;s:6:"height";i:150;s:9:"mime-type";s:9:"image/png";s:8:"filesize";i:5425;}}s:10:"image_meta";a:13:{s:8:"aperture";s:1:"0";s:6:"credit";s:0:"";s:6:"camera";s:0:"";s:7:"caption";s:0:"";s:17:"created_timestamp";s:1:"0";s:9:"copyright";s:0:"";s:12:"focal_length";s:1:"0";s:3:"iso";s:1:"0";s:13:"shutter_speed";s:1:"0";s:5:"title";s:0:"";s:11:"orientation";s:1:"0";s:8:"keywords";a:0:{}s:3:"alt";s:0:"";}}</wp:meta_value>
+		</wp:postmeta>
+							</item>
+				</channel>
+</rss>

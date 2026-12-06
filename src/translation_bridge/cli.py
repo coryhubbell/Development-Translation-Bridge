@@ -523,6 +523,11 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
     if args.oxygen_settings and not oxygen6_input:
         print_error("--oxygen-settings requires an Oxygen 6 site input and Bootstrap or Gutenberg output")
         return 1
+    if args.siteorigin_mobile_width is not None and (
+        source != "siteorigin" or not 320 <= args.siteorigin_mobile_width <= 4096
+    ):
+        print_error("--siteorigin-mobile-width requires a SiteOrigin export and a width between 320 and 4096")
+        return 1
 
     divi_theme_input = source in ("divi-5", "divi5") and input_path.is_file() and input_path.suffix.lower() == ".json"
     if args.divi_components and not divi_theme_input:
@@ -557,6 +562,11 @@ def cmd_transform_site(args: argparse.Namespace) -> int:
         from .parsers.kadence_site import load_kadence_site
 
         return _transform_native_site(load_kadence_site, input_path, output_dir, args)
+    if source == "siteorigin":
+        from .parsers.siteorigin_site import load_siteorigin_site
+
+        return _transform_native_site(lambda path: load_siteorigin_site(path, args.siteorigin_mobile_width),
+                                      input_path, output_dir, args)
     if source == "wpbakery":
         from .parsers.wpbakery_site import load_wpbakery_site
 
@@ -1242,6 +1252,8 @@ For more information, visit: https://github.com/coryhubbell/development-translat
     site_parser.add_argument("--asset-dir", help="Read referenced media from this local directory")
     site_parser.add_argument("--divi-components", help="Read a companion Divi 5 Component Manager export")
     site_parser.add_argument("--oxygen-settings", help="Read a companion Oxygen 6 site settings export")
+    site_parser.add_argument("--siteorigin-mobile-width", type=int,
+                             help="Use the original SiteOrigin mobile breakpoint in pixels (default: 780)")
 
     site_parser.add_argument(
         "-n", "--dry-run", action="store_true", help="Preview without writing"
